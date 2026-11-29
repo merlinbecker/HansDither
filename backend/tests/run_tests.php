@@ -435,6 +435,113 @@ $other = $deps;
 $other['validateToken'] = function () { return ['uid' => 'pd-2']; };
 check(SyncApi::handle('GET', "/sync/sheet/$uuidA", 'tok', $other)['status'] === 404, 'Projekt einer anderen UID -> 404');
 
+// ── Assets (Spec 019) ─────────────────────────────────────────────────────────
+// Jede von den Backend-Seiten referenzierte Datei unter assets/ muss im Repo
+// liegen, und deploy.sh muss ihren assets/-Unterordner hochladen.
+// Anlass: cropper.min.js/.css fehlten (Root-.gitignore "vendor/").
+
+section('Assets: referenzierte Dateien liegen im Repo, deploy.sh lädt sie hoch');
+$backendRoot = realpath(__DIR__ . '/..');
+
+/** Dateien mit Endung aus $exts unter $dir (rekursiv), ohne $skip-Präfix */
+function assetScanFiles(string $dir, array $exts, string $skip = ''): array {
+    $out = [];
+    if (!is_dir($dir)) {
+        return $out;
+    }
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $f) {
+        $p = $f->getPathname();
+        if ($skip !== '' && strpos($p, $skip) === 0) {
+            continue;
+        }
+        if (in_array(strtolower($f->getExtension()), $exts, true)) {
+            $out[] = $p;
+        }
+    }
+    sort($out);
+    return $out;
+}
+
+/** Referenz → Pfad relativ zu backend/ oder null (extern, data:, ohne assets/) */
+function assetResolve(string $ref, string $fromDir, string $root): ?string {
+    $ref = trim($ref);
+    if ($ref === '' || preg_match('#^(data:|https?:|//|mailto:|\#)#i', $ref) || strpos($ref, '<?') !== false) {
+        return null;
+    }
+    $ref = preg_replace('/[?#].*$/', '', $ref);
+    if ($ref === '') {
+        return null;
+    }
+    if ($ref[0] === '/') {
+        $path = $ref;
+    } else {
+        // relativ zur referenzierenden Datei (CSS-url) bzw. zum Webroot (Seiten)
+        $rel = substr($fromDir, strlen($root));
+        $path = $rel . '/' . $ref;
+    }
+    $parts = [];
+    foreach (explode('/', $path) as $seg) {
+        if ($seg === '' || $seg === '.') { continue; }
+        if ($seg === '..') { array_pop($parts); continue; }
+        $parts[] = $seg;
+    }
+    $norm = implode('/', $parts);
+    return strpos($norm, 'assets/') === 0 ? $norm : null;
+}
+
+$assetRefs = []; // relpath => [Quelle, ...]
+$pageFiles = array_merge(
+    assetScanFiles("$backendRoot/public", ['php', 'html', 'htm', 'js']),
+    assetScanFiles("$backendRoot/includes", ['php', 'html', 'htm', 'js']),
+    assetScanFiles("$backendRoot/assets/js", ['js'])
+);
+foreach ($pageFiles as $file) {
+    $src = file_get_contents($file);
+    preg_match_all('/\b(?:src|href)\s*=\s*["\']([^"\']*assets\/[^"\']*)["\']/i', $src, $m);
+    foreach ($m[1] as $ref) {
+        $rel = assetResolve($ref, $backendRoot, $backendRoot);
+        if ($rel !== null) {
+            $assetRefs[$rel][] = substr($file, strlen($backendRoot) + 1);
+        }
+    }
+}
+foreach (assetScanFiles("$backendRoot/assets", ['css']) as $file) {
+    preg_match_all('/url\(\s*["\']?([^"\')]+)["\']?\s*\)/i', file_get_contents($file), $m);
+    foreach ($m[1] as $ref) {
+        $rel = assetResolve($ref, dirname($file), $backendRoot);
+        if ($rel !== null) {
+            $assetRefs[$rel][] = substr($file, strlen($backendRoot) + 1);
+        }
+    }
+}
+ksort($assetRefs);
+
+check(isset($assetRefs['assets/vendor/cropperjs-1.6.2/cropper.min.js'], $assetRefs['assets/vendor/cropperjs-1.6.2/cropper.min.css']),
+    'Scanner findet die Cropper-Referenzen aus public/import.php');
+foreach ($assetRefs as $rel => $from) {
+    check(is_file("$backendRoot/$rel"), "$rel liegt im Repo (referenziert in " . implode(', ', array_unique($from)) . ')');
+}
+
+$deploy = (string)file_get_contents("$backendRoot/deploy.sh");
+$assetDirs = [];
+if (preg_match('/^ASSET_DIRS="([^"]*)"/m', $deploy, $m)) {
+    $assetDirs = preg_split('/\s+/', trim($m[1]));
+}
+check($assetDirs !== [], 'deploy.sh definiert ASSET_DIRS');
+check((bool)preg_match('/^mkdir -p [^\n]*\$ASSET_DIRS/m', $deploy), 'deploy.sh legt ASSET_DIRS per mkdir -p an');
+check((bool)preg_match('#^\s+\./ "\$SSH_TARGET:\$REMOTE_TARGET/"$#m', $deploy), 'rsync lädt backend/ rekursiv hoch (./)');
+check((bool)preg_match('/^mirror --reverse [^\n]* \. \.$/m', $deploy), 'lftp mirror lädt backend/ rekursiv hoch (. .)');
+check(!preg_match('/exclude(?:-glob)?[= ][\'"]?[^\s\'"]*(assets|vendor)/i', $deploy), 'Upload schließt assets/ und vendor/ nicht aus');
+$refDirs = [];
+foreach (array_keys($assetRefs) as $rel) {
+    $seg = explode('/', $rel);
+    $refDirs[$seg[0] . '/' . $seg[1]] = true;
+}
+foreach (array_keys($refDirs) as $dir) {
+    check(in_array($dir, $assetDirs, true), "deploy.sh ASSET_DIRS enthält $dir");
+}
+
 // ── Ergebnis ──────────────────────────────────────────────────────────────────
 
 array_map('unlink', glob("$tmpDir/*") ?: []);
