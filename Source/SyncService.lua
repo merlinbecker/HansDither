@@ -83,6 +83,12 @@ SyncService.TOKEN_TTL_MS = 25 * 60 * 1000
 SyncService.KEEP_ALIVE = true
 -- Spec 017: WLAN vorwaermen beim Betreten des Auswahlscreens (research.md R4)
 SyncService.WIFI_PREWARM_MIN_INTERVAL_MS = 20000
+-- Spec 018: Ende-Erkennung und Zeitgrenzen (research.md R1)
+SyncService.REQUEST_TIMEOUT_MS = 20000   -- harte Grenze je Request
+SyncService.IDLE_COMPLETE_MS = 300       -- keep-alive ohne Content-Length: Ruhe + JSON = fertig
+SyncService.WIFI_WAIT_MS = 10000         -- automatischer Abgleich wartet aufs Vorwaermen
+SyncService.TIMEOUT_ERROR = "timeout"
+SyncService.DEBUG_LOG_LINES = 20         -- Ringpuffer der SYNC-Zeilen
 
 -- ── Logging (Nutzer-Feedback: Ablauf im Simulator-Log nachvollziehen) ────
 --
@@ -148,6 +154,21 @@ local silentOverlay = {
 local remoteList = nil         -- Array der Server-Projekte (GET /sync/images) oder nil
 local lastRefreshMs = nil
 local stateVersion = 0
+
+-- Spec 018: Debug-Zustand und Ringpuffer (nur im Speicher, data-model.md)
+local debugLines = {}          -- letzte DEBUG_LOG_LINES SYNC-HTTP/SYNC-TIMING-Zeilen
+local debugInfo = { lastKind = nil, lastClock = nil, lastOk = nil, lastReason = nil, lastDetail = nil }
+local keepAliveOff = false     -- Server lieferte bei keep-alive kein Content-Length
+local debugView = nil          -- { top = n } solange die Debug-Ansicht offen ist
+local safeDecode               -- unten definiert (vor requestOnce gebraucht)
+local waitForWifiPrewarm       -- Download-Abschnitt
+
+local function pushDebugLine(line)
+    debugLines[#debugLines + 1] = line
+    while #debugLines > SyncService.DEBUG_LOG_LINES do
+        table.remove(debugLines, 1)
+    end
+end
 local pickerWanted = false     -- Kurbel rueckwaerts: Liste nach dem Laden als Picker zeigen
 
 local resultModalActive = false  -- Vollbild-Code-Screen (QR+ID+PIN bzw. Hinweis)
@@ -304,6 +325,63 @@ local function logHttp(host, method, path, status, elapsedMs, bytes, reused, err
         line = line .. " err=" .. tostring(err)
     end
     print(line)
+    pushDebugLine(line)
+end
+
+-- Spec 018: Header-Wert ohne Ruecksicht auf Gross-/Kleinschreibung
+local function headerValue(hdrs, name)
+    if type(hdrs) ~= "table" then return nil end
+    for k, v in pairs(hdrs) do
+        if type(k) == "string" and k:lower() == name then
+            return tostring(v)
+        end
+    end
+    return nil
+end
+
+-- Spec 018 FR-005: json.decode geschuetzt; nur Tabellen gelten als Ergebnis
+safeDecode = function(str)
+    if type(str) ~= "string" or str == "" then
+        return nil
+    end
+    local ok, value = pcall(json.decode, str)
+    if ok and type(value) == "table" then
+        return value
+    end
+    return nil
+end
+
+-- Spec 018 FR-001: Transfer-Encoding chunked dekodieren. Exakt: liefert nil,
+-- sobald die Folge nicht vollstaendig aufgeht (dann bleibt der Body roh).
+function SyncService.decodeChunked(raw)
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local out, pos = {}, 1
+    while true do
+        local _, e, hex = raw:find("^(%x+)[^\r\n]*\r\n", pos)
+        if not e then
+            return nil
+        end
+        local size = tonumber(hex, 16)
+        pos = e + 1
+        if size == 0 then
+            local rest = raw:sub(pos)
+            if rest == "" or rest == "\r\n" or rest:sub(-4) == "\r\n\r\n" or rest:sub(-2) == "\r\n" then
+                return table.concat(out)
+            end
+            return nil
+        end
+        if pos + size - 1 > #raw then
+            return nil
+        end
+        out[#out + 1] = raw:sub(pos, pos + size - 1)
+        pos = pos + size
+        if raw:sub(pos, pos + 1) ~= "\r\n" then
+            return nil
+        end
+        pos = pos + 2
+    end
 end
 
 -- Spec 017: offene Job-Verbindung schliessen (Queue leer, Absturz, Fehler)
@@ -337,40 +415,66 @@ local function openConnection(host)
     return connection
 end
 
--- Ein Request auf einer (neuen oder offenen) Verbindung. state.closed wird
--- gesetzt, sobald der Server die Verbindung schliesst. Rueckgabe:
--- status, body, err, notSent. Spec 017 FR-012: Chunks per table.concat.
+-- Spec 018: genau eine Antwort lesen. Ende-Erkennung (research.md R1):
+-- requestComplete (SDK: nur mit Content-Length sicher, sonst erst beim
+-- Timeout), connectionClosed, getProgress (Gesamtgroesse bekannt), dazu
+-- ohne Content-Length der Abschluss-Chunk "0\r\n\r\n" im Rohstrom bzw. bei
+-- keep-alive IDLE_COMPLETE_MS Ruhe mit vollstaendigem JSON, und als harte
+-- Grenze REQUEST_TIMEOUT_MS. Rueckgabe: status, body, err, notSent, meta
+-- (meta.noLength = Header gelesen, kein Content-Length; meta.timedOut).
 local function requestOnce(state, path, headers, body, phaseLabel, method, keepAlive)
     local connection = state.conn
     local done = false
     local status = nil
     local chunks = {}
     local received = 0
+    local tail = ""
+    local lastDataMs = nil
+    local respHeaders = nil
+    local meta = { noLength = false, chunked = false, timedOut = false }
+    local triedAt = -1
 
     local function drain()
         local avail = connection:getBytesAvailable()
         if avail and avail > 0 then
             local chunk = connection:read(avail)
-            if chunk then
+            if chunk and #chunk > 0 then
                 chunks[#chunks + 1] = chunk
                 received = received + #chunk
+                tail = (tail .. chunk):sub(-7)
+                lastDataMs = playdate.getCurrentTimeMilliseconds()
             end
+        end
+    end
+    -- Rohstrom endet mit dem Abschluss-Chunk (nur ohne Content-Length)
+    local function rawTerminated()
+        return tail == "\r\n0\r\n\r\n" or (received == 5 and tail == "0\r\n\r\n")
+    end
+    local function readHeaders()
+        local ok, hdrs = pcall(function() return connection:getResponseHeaders() end)
+        if ok and type(hdrs) == "table" then
+            respHeaders = hdrs
+            meta.noLength = headerValue(hdrs, "content-length") == nil
+            local te = headerValue(hdrs, "transfer-encoding")
+            meta.chunked = te ~= nil and te:lower():find("chunked", 1, true) ~= nil
         end
     end
 
     connection:setHeadersReadCallback(function()
         status = connection:getResponseStatus()
+        readHeaders()
     end)
     connection:setRequestCallback(function()
         drain()
-        -- Spec 017 research.md R3: auf einer offen gehaltenen Verbindung kommt
-        -- requestComplete ohne Content-Length evtl. erst mit dem Timeout; laut
-        -- getProgress() vollstaendig gelesen = fertig.
+        -- Spec 017 research.md R3: Gesamtgroesse bekannt und erreicht = fertig
         if keepAlive then
             local _, total = connection:getProgress()
             if total and total > 0 and received >= total then
                 done = true
             end
+        end
+        if meta.noLength and rawTerminated() then
+            done = true
         end
     end)
     connection:setRequestCompleteCallback(function()
@@ -391,14 +495,59 @@ local function requestOnce(state, path, headers, body, phaseLabel, method, keepA
         ok, sendErr = connection:post(path, headers, body)
     end
     if not ok then
-        return nil, "", sendErr or "Request could not be sent", true
+        return nil, "", sendErr or "Request could not be sent", true, meta
     end
 
+    local startMs = playdate.getCurrentTimeMilliseconds()
     while not done do
         coroutine.yield(phaseLabel)
+        if not done then
+            drain()
+            local now = playdate.getCurrentTimeMilliseconds()
+            if (meta.noLength or respHeaders == nil) and status and rawTerminated() then
+                done = true
+            elseif keepAlive and meta.noLength and status and lastDataMs
+                and now - lastDataMs >= SyncService.IDLE_COMPLETE_MS and triedAt ~= received then
+                -- SDK hat chunked evtl. selbst dekodiert: vollstaendiges JSON = fertig
+                triedAt = received
+                local raw = table.concat(chunks)
+                if safeDecode(SyncService.decodeChunked(raw) or raw) then
+                    done = true
+                    state.closed = true
+                end
+            end
+            if not done and now - startMs >= SyncService.REQUEST_TIMEOUT_MS then
+                meta.timedOut = true
+                state.closed = true
+                done = true
+            end
+        end
     end
     drain()
-    return status, table.concat(chunks), connection:getError(), false
+    if status == nil and respHeaders == nil then
+        -- Header-Callback evtl. verpasst (z. B. Antwort und Ende im selben Frame)
+        local late = connection:getResponseStatus()
+        if type(late) == "number" then
+            status = late
+            readHeaders()
+        end
+    end
+    local raw = table.concat(chunks)
+    local bodyOut = raw
+    -- Chunk-Rahmen nur ohne Content-Length entfernen; decodeChunked ist exakt
+    -- (liefert nil, wenn die Folge nicht vollstaendig aufgeht)
+    if meta.chunked or meta.noLength or respHeaders == nil then
+        local decoded = SyncService.decodeChunked(raw)
+        if decoded then
+            bodyOut = decoded
+            meta.dechunked = true
+        end
+    end
+    local err = connection:getError()
+    if meta.timedOut and (status == nil or status == 0) then
+        err = SyncService.TIMEOUT_ERROR
+    end
+    return status, bodyOut, err, false, meta
 end
 
 -- ── Roher HTTP-Request als Coroutine-Baustein (research.md R4) ───────────
@@ -424,7 +573,11 @@ end
 -- ohne Antwort, wird er genau einmal auf einer neuen wiederholt (Upload ist
 -- serverseitig idempotent, Update-in-place per image_id).
 local function httpAndWait(host, path, headers, body, phaseLabel, method)
-    local keepAlive = SyncService.KEEP_ALIVE and host == BACKEND_HOST and operation ~= nil
+    -- Spec 018 FR-004: die Liste laeuft nie ueber keep-alive (Antwort ohne
+    -- Content-Length, Apache schickt dann chunked); nach einer keep-alive-
+    -- Antwort ohne Content-Length bleibt keep-alive bis zum Neustart aus.
+    local keepAlive = SyncService.KEEP_ALIVE and not keepAliveOff and host == BACKEND_HOST
+        and operation ~= nil and path ~= "/sync/images"
     local attempt = 0
     while true do
         attempt = attempt + 1
@@ -432,8 +585,8 @@ local function httpAndWait(host, path, headers, body, phaseLabel, method)
         if keepAlive and jobConn and not jobConn.closed then
             state, reused = jobConn, true
         else
-            if keepAlive then
-                closeJobConnection()
+            if host == BACKEND_HOST then
+                closeJobConnection()   -- hoechstens eine Backend-Verbindung offen
             end
             local connection, connErr = openConnection(host)
             if not connection then
@@ -454,19 +607,16 @@ local function httpAndWait(host, path, headers, body, phaseLabel, method)
             timing.requests = timing.requests + 1
         end
         local startMs = playdate.getCurrentTimeMilliseconds()
-        local status, responseBody, requestErr, notSent =
+        local status, responseBody, requestErr, notSent, meta =
             requestOnce(state, path, headers, body, phaseLabel, method, keepAlive)
         local elapsedMs = playdate.getCurrentTimeMilliseconds() - startMs
+        meta = meta or {}
 
         -- status 0 ist KEIN echter HTTP-Statuscode (die kleinste reale Antwort
         -- ist 100) — er bedeutet, dass getResponseStatus() nie eine tatsächliche
         -- Server-Antwort gesehen hat (z. B. DNS/TLS/Verbindungsfehler). Ohne
-        -- diese Unterscheidung wurde 0 bisher stillschweigend wie ein regulärer
-        -- HTTP-Status behandelt und landete in login()/pair() im generischen
-        -- "unauthorized"/"invalid"-Zweig — das täuschte einen Business-Logik-
-        -- Fehler (falsche PIN) vor, wo tatsächlich gar keine Antwort ankam, und
-        -- löste fälschlich einen Auto-Pair-Versuch aus (der aus demselben Grund
-        -- ebenfalls scheiterte). Nutzer-Feedback nach echtem Simulator-Log.
+        -- diese Unterscheidung landete 0 in login()/pair() im generischen
+        -- "unauthorized"/"invalid"-Zweig (Nutzer-Feedback nach Simulator-Log).
         if notSent or status == nil or status == 0 then
             logHttp(host, method, path, nil, elapsedMs, #responseBody, reused,
                 requestErr or (notSent and "not sent" or "no response"))
@@ -476,7 +626,8 @@ local function httpAndWait(host, path, headers, body, phaseLabel, method)
             else
                 state.conn:close()
             end
-            if not (reused and attempt == 1) then
+            -- Timeout wird nicht wiederholt (sonst bis zu 40 s Wartezeit)
+            if not (reused and attempt == 1) or meta.timedOut then
                 if notSent then
                     return nil, nil, requestErr or "Request could not be sent"
                 end
@@ -484,7 +635,21 @@ local function httpAndWait(host, path, headers, body, phaseLabel, method)
             end
             logSync("HTTP: reused connection failed, retrying once on a new connection")
         else
-            logHttp(host, method, path, status, elapsedMs, #responseBody, reused, nil)
+            local note = nil
+            if meta.timedOut then
+                note = "timeout"
+            elseif meta.dechunked then
+                note = "dechunked"
+            end
+            logHttp(host, method, path, status, elapsedMs, #responseBody, reused, note)
+            if keepAlive and meta.noLength then
+                -- Spec 018 FR-004: Antwortende unsicher -> nicht wiederverwenden
+                state.closed = true
+                if not keepAliveOff then
+                    keepAliveOff = true
+                    logSync("HTTP: response without Content-Length on keep-alive, keep-alive off until restart")
+                end
+            end
             if not keepAlive then
                 state.conn:close()
             elseif state.closed then
@@ -506,6 +671,15 @@ local function httpGetAndWait(path, token, phaseLabel)
     return httpAndWait(BACKEND_HOST, path, { ["X-Session-Token"] = token }, nil, phaseLabel, "GET")
 end
 
+-- Spec 018: Fehlergrund eines Transportfehlers ("timeout" wird sichtbar,
+-- "network" = offline bzw. keine Verbindung, beim Abgleich still)
+local function netReason(err)
+    if err == SyncService.TIMEOUT_ERROR then
+        return "timeout"
+    end
+    return "network"
+end
+
 -- ── Schritt A: Pair (contracts/sync-protocol.md Abschnitt 2) ─────────────
 --
 -- Registriert uid+pin autonom beim Backend — derselbe Endpunkt, den bisher
@@ -525,7 +699,7 @@ local function pair(uid, pin)
 
     if err then
         logSync("pair: network error: %s", tostring(err))
-        return { ok = false, reason = "network", detail = err }
+        return { ok = false, reason = netReason(err), detail = err }
     end
 
     if status == 201 then
@@ -556,14 +730,15 @@ local function login(uid, pin)
 
     if err then
         logSync("login: network error: %s", tostring(err))
-        return { ok = false, reason = "network", detail = err }
+        return { ok = false, reason = netReason(err), detail = err }
     end
 
     if status == 200 then
-        local decoded = json.decode(respBody)
-        if not decoded or not decoded.session_token then
-            logSync("login: 200 but invalid response body")
-            return { ok = false, reason = "network", detail = "Invalid response" }
+        local decoded = safeDecode(respBody)
+        if not decoded or type(decoded.session_token) ~= "string" then
+            -- Spec 018 FR-005: Parse-Fehler, kein Netzwerkfehler (sonst still)
+            logSync("login: 200 but invalid response body (%dB)", #(respBody or ""))
+            return { ok = false, reason = "invalid_data", detail = "login: invalid response" }
         end
         logSync("login: ok, session token received")
         return { ok = true, sessionToken = decoded.session_token, expiresAt = decoded.expires_at }
@@ -818,10 +993,10 @@ local function attemptUpload(imageId, snapshot, forceFresh)
 
     if err then
         logSync("upload: network error: %s", tostring(err))
-        return { ok = false, reason = "network", detail = err }
+        return { ok = false, reason = netReason(err), detail = err }
     elseif status == 201 then
         -- Spec 012 S-04: Hash des gespeicherten Stands fuer den Sync-Record
-        local decoded = respBody and respBody ~= "" and json.decode(respBody) or nil
+        local decoded = safeDecode(respBody)
         local hash = type(decoded) == "table" and decoded.hash or nil
         logSync("upload: ok (hash=%s)", tostring(hash))
         return { ok = true, hash = hash }
@@ -979,6 +1154,8 @@ end
 local startNextJob
 local runWifiPrewarm
 local finishTiming
+local noteJobResult
+local wifiText
 
 -- Jeden Frame aufgerufen (SelectionRoom:update, sonst main.lua): treibt den
 -- laufenden Job ein Stueck weiter. Netzwerk-Wartezeit kostet hier nur ein
@@ -993,6 +1170,7 @@ function SyncService:tick()
         operation = nil
         jobLabel, jobKey = nil, nil
         logSync("chain CRASHED: %s", tostring(err))
+        noteJobResult(timing and timing.name, { ok = false, reason = "crash", detail = tostring(err) })
         finishTiming(false)
         closeJobConnection()
         showStatus("Error: " .. tostring(err))
@@ -1004,7 +1182,9 @@ end
 
 -- Nur noch modale Screens; kein Warte-Overlay mehr (Spec 014)
 function SyncService:draw()
-    if resultModalActive then
+    if debugView then
+        SyncService:drawDebugView()
+    elseif resultModalActive then
         SyncService:drawResultModal()
     elseif downloadPicker then
         SyncService:drawDownloadPicker()
@@ -1027,7 +1207,7 @@ function SyncService:drawResultModal()
         gfx.drawTextAligned("Crank forward 2 turns on an image to upload it", 200, 100, kTextAlignment.center)
         gfx.drawTextAligned("(or back to download). That links this", 200, 118, kTextAlignment.center)
         gfx.drawTextAligned("Playdate with " .. BACKEND_HOST .. ".", 200, 136, kTextAlignment.center)
-        gfx.drawTextAligned("(B) close", 200, 200, kTextAlignment.center)
+        gfx.drawTextAligned("(A) debug   (B) close", 200, 200, kTextAlignment.center)
         return
     end
 
@@ -1043,7 +1223,145 @@ function SyncService:drawResultModal()
     gfx.drawTextAligned(headline .. st.pin, 200, 150, kTextAlignment.center)
     gfx.drawTextAligned("ID: " .. st.uid, 200, 168, kTextAlignment.center)
     gfx.drawTextAligned("Scan or open hans-dither.de", 200, 186, kTextAlignment.center)
-    gfx.drawTextAligned("(B) close", 200, 214, kTextAlignment.center)
+    gfx.drawTextAligned("(A) debug   (B) close", 200, 214, kTextAlignment.center)
+end
+
+-- ══ Spec 018: Debug-Ansicht (A im Code-Screen, research.md R3) ═══════════
+--
+-- Vollbild, modal. Zeigt den Sync-Zustand und die letzten SYNC-Zeilen aus
+-- dem Ringpuffer. NIE PIN, Token oder volle UID (FR-011): die UID nur als
+-- maskUid, das Token nur als "cached yes/no", die Log-Zeilen enthalten
+-- ohnehin keine Geheimnisse (Spec 017 FR-011).
+
+local DEBUG_ROWS = 11
+local DEBUG_WRAP = 46
+
+function SyncService:openDebugView()
+    resultModalActive = false
+    debugView = { top = 1, crank = 0 }
+    return true
+end
+
+function SyncService:isDebugViewOpen()
+    return debugView ~= nil
+end
+
+function SyncService:closeDebugView()
+    debugView = nil
+end
+
+-- Kopie des Ringpuffers (aelteste zuerst)
+function SyncService:getDebugLogLines()
+    local copy = {}
+    for i, line in ipairs(debugLines) do copy[i] = line end
+    return copy
+end
+
+-- Nur fuer Tests/Reset: Debug-Zustand und keep-alive-Rueckfall vergessen
+function SyncService:resetDebugState()
+    debugLines = {}
+    debugInfo = { lastKind = nil, lastClock = nil, lastOk = nil, lastReason = nil, lastDetail = nil }
+    keepAliveOff = false
+    debugView = nil
+end
+
+function SyncService:isKeepAliveOff()
+    return keepAliveOff
+end
+
+-- Systemfont: "*" und "_" sind Markup; verdoppelt = literal (SDK drawText)
+local function escapeMarkup(text)
+    return (tostring(text):gsub("[%*_]", "%0%0"))
+end
+
+local function wifiStatusText()
+    local net = playdate.network
+    local ok, status = pcall(function() return net.getStatus() end)
+    if not ok or status == nil then
+        return "?"
+    end
+    local okC, connected = pcall(function() return net.kStatusConnected end)
+    local okN, notAvail = pcall(function() return net.kStatusNotAvailable end)
+    if okC and status == connected then return "connected" end
+    if okN and status == notAvail then return "no AP" end
+    return "not connected"
+end
+
+-- Inhalt der Ansicht als Textzeilen (auch fuer Tests)
+function SyncService:getDebugLines()
+    local st = SyncService:getState()
+    local lines = {}
+    local function add(text) lines[#lines + 1] = text end
+
+    add("linked: " .. (SyncService:isLinked() and "yes" or "no") .. "   id: " .. maskUid(st.uid))
+    if debugInfo.lastKind then
+        local result = debugInfo.lastOk and "ok" or ("FAIL " .. tostring(debugInfo.lastReason))
+        add("last: " .. debugInfo.lastKind .. " " .. tostring(debugInfo.lastClock) .. " " .. result)
+        if not debugInfo.lastOk and debugInfo.lastDetail then
+            add("  " .. debugInfo.lastDetail)
+        end
+    else
+        add("last: none yet")
+    end
+    local localCount = 0
+    local okIdx, index = pcall(ImageStore.getIndex)
+    if okIdx and type(index) == "table" and type(index.images) == "table" then
+        localCount = #index.images
+    end
+    local serverCount = remoteList and tostring(#remoteList) or "?"
+    add(string.format("local %d  server %s  server-only %d",
+        localCount, serverCount, #SyncService:getRemoteOnlyProjects()))
+    add("token cached: " .. (SyncService:hasValidSession() and "yes" or "no")
+        .. "   keep-alive: " .. ((SyncService.KEEP_ALIVE and not keepAliveOff) and "on" or "off"))
+    add("wifi: prewarm " .. wifiText() .. "   status " .. wifiStatusText())
+    add("-- last " .. #debugLines .. " SYNC lines --")
+    for i = #debugLines, 1, -1 do   -- neueste zuerst
+        local line = debugLines[i]
+        local first = true
+        while #line > 0 do
+            local width = first and DEBUG_WRAP or (DEBUG_WRAP - 2)
+            add((first and "" or "  ") .. line:sub(1, width))
+            line = line:sub(width + 1)
+            first = false
+        end
+    end
+    return lines
+end
+
+function SyncService:scrollDebugView(rows)
+    if not debugView then return end
+    local maxTop = math.max(1, #SyncService:getDebugLines() - DEBUG_ROWS + 1)
+    debugView.top = math.max(1, math.min(maxTop, debugView.top + rows))
+end
+
+-- Kurbel: je 30 Grad eine Zeile
+function SyncService:crankDebugView(degrees)
+    if not debugView or not degrees or degrees == 0 then return end
+    debugView.crank = debugView.crank + degrees
+    while debugView.crank >= 30 do
+        debugView.crank = debugView.crank - 30
+        SyncService:scrollDebugView(1)
+    end
+    while debugView.crank <= -30 do
+        debugView.crank = debugView.crank + 30
+        SyncService:scrollDebugView(-1)
+    end
+end
+
+function SyncService:drawDebugView()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(0, 0, 400, 240)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawText("*Sync debug*", 6, 2)
+    local lines = SyncService:getDebugLines()
+    local y = 22
+    for i = debugView.top, math.min(#lines, debugView.top + DEBUG_ROWS - 1) do
+        gfx.drawText(escapeMarkup(lines[i]), 6, y)
+        y = y + 17
+    end
+    gfx.drawLine(0, 214, 400, 214)
+    gfx.drawText("(up/down/crank) scroll   (B) close", 6, 220)
+    gfx.drawTextAligned(string.format("%d/%d", debugView.top, #lines), 394, 220, kTextAlignment.right)
 end
 
 -- ── WLAN vorwaermen (Spec 017 FR-008, ADR-063, research.md R4) ──────────
@@ -1111,7 +1429,7 @@ end
 -- ── Job-Runner (Spec 014: Hintergrund + Queue) ────────────────────────────
 
 -- Spec 017 contracts/sync-timing.md ST-02: WLAN-Anteil fuer die Messzeile
-local function wifiText()
+wifiText = function()
     if wifi.startedMs == nil then
         return "off"
     elseif wifi.error then
@@ -1133,9 +1451,38 @@ finishTiming = function(ok)
     t.wifi = wifiText()
     t.ok = ok == true
     lastTiming = t
-    print(string.format(
+    local line = string.format(
         "SYNC-TIMING %s: total=%dms requests=%d connects=%d login=%s relogin=%d wifi=%s ok=%s",
-        t.name, t.totalMs, t.requests, t.connects, t.login, t.relogin, t.wifi, tostring(t.ok)))
+        t.name, t.totalMs, t.requests, t.connects, t.login, t.relogin, t.wifi, tostring(t.ok))
+    print(line)
+    pushDebugLine(line)
+end
+
+-- Spec 018: lokale Uhrzeit HH:MM:SS (SDK playdate.getTime), sonst Platzhalter
+local function clockText()
+    local ok, t = pcall(function() return playdate.getTime() end)
+    if ok and type(t) == "table" and t.hour then
+        return string.format("%02d:%02d:%02d", t.hour, t.minute or 0, t.second or 0)
+    end
+    return "--:--:--"
+end
+
+-- Spec 018: Ergebnis des letzten Vorgangs fuer die Debug-Ansicht. detail
+-- stammt aus Fehlertexten des SDK bzw. eigenen Texten (nie Token/PIN/UID).
+noteJobResult = function(kind, result)
+    debugInfo.lastKind = kind or "dev"
+    debugInfo.lastClock = clockText()
+    debugInfo.lastOk = type(result) == "table" and result.ok == true
+    if debugInfo.lastOk then
+        debugInfo.lastReason, debugInfo.lastDetail = nil, nil
+    else
+        debugInfo.lastReason = type(result) == "table" and tostring(result.reason) or "unknown"
+        local detail = type(result) == "table" and result.detail or nil
+        if result and result.status then
+            detail = "HTTP " .. tostring(result.status)
+        end
+        debugInfo.lastDetail = type(detail) == "string" and detail:sub(1, 60) or nil
+    end
 end
 
 -- Spec 017: Verbindung nur offen halten, solange direkt ein weiterer Job folgt
@@ -1158,6 +1505,7 @@ local function startJob(job)
         operation = nil
         jobLabel, jobKey = nil, nil
         finishTiming(type(result) == "table" and result.ok == true)
+        noteJobResult(job.kind, result)
         job.onDone(result)
         closeConnectionIfIdle()
     end)
@@ -1242,10 +1590,13 @@ local function startUpload(imageId, snapshot, wasLinked)
             showStatus("Upload limit reached (12 images)", 5000)
         elseif result.reason == "local_read_error" then
             showStatus("Could not read image data")
-        elseif result.reason == "network" then
+        elseif result.reason == "network" or result.reason == "timeout" then
             st.pendingUpload = { imageId = imageId, attemptedAt = playdate.getCurrentTimeMilliseconds() }
             SyncService:saveState(st)
-            showStatus("Network error - try again later")
+            showStatus(result.reason == "timeout" and "Server timeout - try again later"
+                or "Network error - try again later")
+        elseif result.reason == "invalid_data" then
+            showStatus("Server reply invalid - try again", 4000)
         else
             showStatus("Upload failed")
         end
@@ -1462,30 +1813,31 @@ end
 
 local function fetchRemoteList(token)
     local status, body, err = httpGetAndWait("/sync/images", token, "Loading list...")
-    if err then return { ok = false, reason = "network", detail = err } end
+    if err then return { ok = false, reason = netReason(err), detail = err } end
     if status == 401 then return { ok = false, reason = "token_expired" } end
-    if status ~= 200 then return { ok = false, reason = "download_failed", detail = body } end
-    local decoded = json.decode(body or "")
+    if status ~= 200 then return { ok = false, reason = "download_failed", status = status } end
+    local decoded = safeDecode(body)
     if type(decoded) ~= "table" or type(decoded.images) ~= "table" then
-        return { ok = false, reason = "invalid_data" }
+        logSync("list: invalid body (%dB)", #(body or ""))
+        return { ok = false, reason = "invalid_data", detail = "list: invalid JSON" }
     end
     return { ok = true, images = decoded.images }
 end
 
 local function fetchProjectFiles(token, remoteId)
     local status, sheet, err = httpGetAndWait("/sync/sheet/" .. remoteId, token, "Downloading...")
-    if err then return { ok = false, reason = "network", detail = err } end
+    if err then return { ok = false, reason = netReason(err), detail = err } end
     if status == 401 then return { ok = false, reason = "token_expired" } end
     if status ~= 200 then return { ok = false, reason = "download_failed" } end
     local fstatus, framesBody, ferr = httpGetAndWait("/sync/frames/" .. remoteId, token, "Downloading...")
-    if ferr then return { ok = false, reason = "network", detail = ferr } end
+    if ferr then return { ok = false, reason = netReason(ferr), detail = ferr } end
     if fstatus == 401 then return { ok = false, reason = "token_expired" } end
     if fstatus ~= 200 then return { ok = false, reason = "download_failed" } end
     -- Plausibilitaet vor jedem Schreibzugriff (FR-007)
     if type(sheet) ~= "string" or sheet:sub(1, 12) ~= "Playdate IMG" then
         return { ok = false, reason = "invalid_data" }
     end
-    local frames = json.decode(framesBody or "")
+    local frames = safeDecode(framesBody)
     if type(frames) ~= "table" or type(frames.frames) ~= "table" then
         return { ok = false, reason = "invalid_data" }
     end
@@ -1582,6 +1934,20 @@ local function currentCredentials()
     return uid, st.pin
 end
 
+-- Spec 018 FR-006: laeuft ein gerade gestartetes Vorwaermen noch, warten
+-- (hoechstens WIFI_WAIT_MS), damit der erste Request nicht ins Verbinden faellt
+waitForWifiPrewarm = function()
+    if wifi.startedMs == nil or wifi.doneMs ~= nil or wifi.error ~= nil then
+        return
+    end
+    local startMs = playdate.getCurrentTimeMilliseconds()
+    while wifi.doneMs == nil and wifi.error == nil
+        and playdate.getCurrentTimeMilliseconds() - startMs < SyncService.WIFI_WAIT_MS do
+        coroutine.yield("Waiting for wifi...")
+    end
+    logSync("refresh: waited %dms for wifi", playdate.getCurrentTimeMilliseconds() - startMs)
+end
+
 local function showDownloadError(reason)
     if reason == "locked" then
         showStatus("Too many attempts - wait 5 min", 5000)
@@ -1591,10 +1957,26 @@ local function showDownloadError(reason)
         showStatus("Pairing failed - try again", 4000)
     elseif reason == "network" then
         showStatus("Network error - try again later")
+    elseif reason == "timeout" then
+        showStatus("Server timeout - try again later", 4000)
     elseif reason == "invalid_data" then
         showStatus("Download failed: invalid data", 4000)
     else
         showStatus("Download failed")
+    end
+end
+
+-- Spec 018 FR-008: Hinweis fuer einen gescheiterten automatischen Abgleich
+local function showRefreshError(result)
+    local reason = result.reason
+    if reason == "invalid_data" then
+        showStatus("Server list: invalid data", 4000)
+    elseif reason == "download_failed" then
+        showStatus("Server list: HTTP " .. tostring(result.status or "?"), 4000)
+    elseif reason == "timeout" then
+        showStatus("Server timeout - list not loaded", 4000)
+    else
+        showDownloadError(reason)
     end
 end
 
@@ -1608,7 +1990,7 @@ local function loginAndFetchList(uid, pin)
         return fetchRemoteList(token)
     end)
     if not list.ok then
-        return { ok = false, reason = list.reason, detail = list.detail }
+        return { ok = false, reason = list.reason, detail = list.detail, status = list.status }
     end
     return { ok = true, token = usedToken, images = list.images }
 end
@@ -1685,13 +2067,18 @@ function SyncService:refreshRemote(force)
     local uid, pin = currentCredentials()
     runOperation("checking server", "Logging in...", function()
         return coroutine.create(function()
+            -- Spec 018 FR-006: nicht ins noch verbindende WLAN hinein
+            waitForWifiPrewarm()
             return loginAndFetchList(uid, pin)
         end)
     end, function(result)
         if not result.ok then
             logSync("refresh: failed (%s)", tostring(result.reason))
+            -- Spec 018 FR-007: naechster Anlass versucht es sofort erneut
+            lastRefreshMs = nil
+            -- Spec 018 FR-008: offline still (Debug-Ansicht), alles andere sichtbar
             if result.reason ~= "network" then
-                showDownloadError(result.reason)
+                showRefreshError(result)
             end
             pickerWanted = false
             return
@@ -1837,7 +2224,7 @@ end
 -- Alles, was die Eingabe des SelectionRoom an SyncService bindet. Spec 014:
 -- laufende Jobs zaehlen NICHT mehr dazu (Hintergrund).
 function SyncService:isModal()
-    return downloadPicker ~= nil or resultModalActive
+    return downloadPicker ~= nil or resultModalActive or debugView ~= nil
 end
 
 -- Einmalig: ID eines frisch geladenen Bildes (SelectionRoom laedt neu + selektiert)
@@ -1869,9 +2256,22 @@ function SyncService:handleButton(button)
         end
         return true
     end
+    if debugView then
+        if button == "up" then
+            SyncService:scrollDebugView(-1)
+        elseif button == "down" then
+            SyncService:scrollDebugView(1)
+        elseif button == "B" then
+            debugView = nil
+        end
+        return true
+    end
     if resultModalActive then
         if button == "B" then
             resultModalActive = false
+        elseif button == "A" then
+            -- Spec 018 FR-010: aus dem Code-Screen in die Debug-Ansicht
+            SyncService:openDebugView()
         end
         return true
     end

@@ -399,6 +399,9 @@ local function newMockHttpConnection(server, port, usessl, reason)
         keepAlive = false,
         setKeepAlive = function(self, flag) self.keepAlive = flag end,
         getProgress = function(self) return 0, 0 end,
+        -- Spec 018: SDK http:getResponseHeaders() (nil ohne Header)
+        responseHeaders = false,
+        getResponseHeaders = function(self) return self.responseHeaders or nil end,
         getResponseStatus = function(self) return self.status end,
         getBytesAvailable = function(self) return self.bytesAvailable or 0 end,
         read = function(self, n)
@@ -671,6 +674,9 @@ dofile("Source/SyncService.lua")
 -- eigene HTTP-Jobs) fuer alle Alt-Tests aus; die Spec-014-Tests schalten ihn
 -- gezielt ein.
 SyncService.AUTO_REFRESH = false
+-- Spec 018: Abgleich wartet sonst bis zum WLAN-Callback, den die Alt-Tests
+-- nie ausloesen; die Spec-018-Abschnitte setzen den Wert gezielt.
+SyncService.WIFI_WAIT_MS = 0
 -- Spec 017: Token-Cache und keep-alive fuer die Alt-Tests aus (sie spielen
 -- jede Kette Request fuer Request mit eigener Verbindung durch, Verhalten
 -- wie Spec 014); die Spec-017-Tests schalten beides gezielt ein.
@@ -4736,9 +4742,14 @@ check(#mockConnections == connsBeforeCode, "kein Netzwerkzugriff")
 local st = SyncService:getState()
 check(st.uid == TEST_UID and st.pin == TEST_PIN, "UID/PIN unveraendert")
 openedInEditor = nil
-SelectionRoom:handleAButton()
 SelectionRoom:handleDownButton()
-check(SyncService:isShowingQrOverlay() and openedInEditor == nil, "A und D-Pad: wirkungslos, Screen bleibt offen")
+check(SyncService:isShowingQrOverlay() and openedInEditor == nil, "D-Pad: wirkungslos, Screen bleibt offen")
+-- Spec 018 FR-010: A oeffnet die Debug-Ansicht (statt wirkungslos), B schliesst sie
+SelectionRoom:handleAButton()
+check(SyncService:isDebugViewOpen() and not SyncService:isShowingQrOverlay() and openedInEditor == nil,
+    "A: Debug-Ansicht statt Code-Screen, kein Editor")
+SelectionRoom:handleBButton()
+SyncService:openSyncCode()
 do
     local starts = 0
     local realStartSync = SyncService.startSync
@@ -4899,10 +4910,20 @@ pump(1)
 simulateHttpResponse(0, "")   -- offline
 pump(3)
 check(#SyncService:getRemoteOnlyProjects() == 1, "Netzwerkfehler: letzte Liste bleibt stehen")
+-- Spec 018 FR-007/FR-008: offline still, aber Drossel zurueckgesetzt
+check(SyncService:getTransientStatusMessage() == nil, "offline: kein Hinweis")
+do
+    local c = #mockConnections
+    SelectionRoom:entered()
+    check(SyncService:isBusy(), "nach gescheitertem Abgleich: naechstes Betreten versucht sofort erneut")
+    pump(1); simulateHttpResponse(0, ""); pump(3)
+end
 
 section("Spec 014: A auf Server-Eintrag laedt im Hintergrund (FR-018)")
 closeAllModals()
-SelectionRoom:entered()   -- innerhalb der Drossel: kein Abgleich
+SyncService.AUTO_REFRESH = false   -- Spec 018: Drossel ist nach dem Offline-Fehler zurueckgesetzt
+SelectionRoom:entered()   -- kein Abgleich
+SyncService.AUTO_REFRESH = true
 SelectionRoom:update()
 entries14 = SelectionRoom:getEntries()
 for i, e in ipairs(entries14) do if e.kind == "remote" and e.id == "stern" then remoteIdx = i end end
@@ -5189,7 +5210,9 @@ for _, l in ipairs(httpLines) do
 end
 check(sawNew and sawReused, "SYNC-HTTP-Zeilen: Login conn=new, Upload conn=reused")
 
-section("Spec 017: keep-alive - Verbindung geht an den direkt folgenden Abgleich")
+-- Spec 018 FR-004: die Liste laeuft nie ueber keep-alive; der Abgleich nach
+-- dem Upload schliesst die Job-Verbindung und baut eine eigene auf.
+section("Spec 017/018: Abgleich nach Upload - Liste auf eigener Verbindung ohne keep-alive")
 SyncService.AUTO_REFRESH = true
 conns17 = #mockConnections
 SyncService:startSync("bild1")
@@ -5200,12 +5223,15 @@ simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
 pump(1)
 check(SyncService:isBusy() and kb.closeCount == 0, "Abgleich startet, Verbindung bleibt offen")
 pump(1)
-check(#mockConnections == conns17 + 1 and kb.lastPath == "/sync/images", "Abgleich nutzt dieselbe Verbindung")
+local kl = lastConn()
+check(#mockConnections == conns17 + 2 and kl.lastPath == "/sync/images" and kl.keepAlive == false,
+    "Abgleich: Liste auf neuer Verbindung ohne keep-alive")
+check(kb.closeCount == 1, "Job-Verbindung des Uploads vorher geschlossen")
 simulateHttpResponse(200, listJson({}))
 pump(3)
-check(not SyncService:isBusy() and kb.closeCount == 1, "danach geschlossen")
-check(SyncService:getLastTiming().name == "refresh" and SyncService:getLastTiming().connects == 0
-    and SyncService:getLastTiming().login == "cached", "Messung refresh: connects=0, login=cached")
+check(not SyncService:isBusy() and kl.closeCount == 1, "danach geschlossen")
+check(SyncService:getLastTiming().name == "refresh" and SyncService:getLastTiming().connects == 1
+    and SyncService:getLastTiming().login == "cached", "Messung refresh: connects=1, login=cached")
 SyncService.AUTO_REFRESH = false
 
 section("Spec 017: Server schliesst die Verbindung -> naechster Request baut neu auf (FR-006)")
@@ -5385,6 +5411,302 @@ SyncService.KEEP_ALIVE = false
 SyncService:clearSession()
 SyncService:resetWifiPrewarm()
 ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
+SyncService:clearRemoteCache()
+SyncService:saveState({})
+end)()
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- Spec 018: Server-Projekte trotz chunked/keep-alive, sichtbare Fehler, Debug
+-- ══════════════════════════════════════════════════════════════════════════════
+
+;(function()
+
+local UID18 = "pd-0a1b2c3d4e5f6789"
+local PIN18 = "5731"             -- wird NIE in eine Check-Meldung geschrieben
+local TOK18 = "tok-geheim-018x"  -- dito
+
+-- Gemessene Antwort (spec.md Input): chunked, kein Content-Length, keep-alive
+local CHUNKED_HEADERS = {
+    ["Content-Type"] = "application/json",
+    ["Transfer-Encoding"] = "chunked",
+    ["Connection"] = "keep-alive",
+    ["Vary"] = "Accept-Encoding,User-Agent",
+}
+local PLAIN_NO_LENGTH = { ["Content-Type"] = "application/json", ["Connection"] = "keep-alive" }
+local LIST18 = '{"status":"success","images":['
+    .. '{"id":"aaaaaaaa-0000-4000-8000-000000000181","client_image_id":"pocket-tilemap","name":"pocket-tilemap",'
+    .. '"frame_count":7,"hash":"h-pt","last_edited":1764420000},'
+    .. '{"id":"aaaaaaaa-0000-4000-8000-000000000182","client_image_id":"service-manager","name":"service-manager",'
+    .. '"frame_count":3,"hash":"h-sm","last_edited":1764410000},'
+    .. '{"id":"aaaaaaaa-0000-4000-8000-000000000183","client_image_id":"csm-demo-1","name":"csm-demo-1",'
+    .. '"frame_count":1,"hash":"h-csm","last_edited":1764400000}]}'
+local LOGIN18 = '{"status":"success","session_token":"' .. TOK18 .. '","expires_at":"2026-11-29 12:30:00"}'
+
+-- Rohstrom mit Chunk-Rahmen (zwei Chunks + Abschluss)
+local function chunkedWire(body)
+    local cut = math.floor(#body / 2)
+    local a, b = body:sub(1, cut), body:sub(cut + 1)
+    return string.format("%x\r\n%s\r\n%x\r\n%s\r\n0\r\n\r\n", #a, a, #b, b)
+end
+-- in Stuecke zerlegen, die die Chunk-Grenzen nicht beachten
+local function pieces(wire, n)
+    local out, size = {}, math.ceil(#wire / n)
+    for i = 1, #wire, size do out[#out + 1] = wire:sub(i, i + size - 1) end
+    return out
+end
+-- Antwort ohne requestComplete (SDK: kommt ohne Content-Length erst beim Timeout)
+local function deliver(conn, status, headers, parts, opts)
+    conn.status = status
+    conn.responseHeaders = headers or false
+    if conn.onHeaders then conn.onHeaders() end
+    for _, p in ipairs(parts) do
+        conn.pendingBody = p
+        conn.bytesAvailable = #p
+        if conn.onData then conn.onData() end
+    end
+    if opts and opts.complete and conn.onComplete then conn.onComplete() end
+    if opts and opts.closed and conn.onClosed then conn.onClosed() end
+end
+local function drain18()
+    for _ = 1, 40 do
+        if not SyncService:isBusy() then return end
+        simulateHttpResponse(0, "")
+        SyncService:tick()
+    end
+end
+local function remoteIds()
+    local ids = {}
+    for _, p in ipairs(SyncService:getRemoteOnlyProjects()) do ids[#ids + 1] = p.id end
+    return table.concat(ids, ",")
+end
+local function clearStatus()
+    SyncService:getTransientStatusMessage()
+    mockTimeMs = mockTimeMs + 10000
+    SyncService:getTransientStatusMessage()
+end
+local function reset18()
+    drain18()
+    while SyncService:isModal() do SyncService:handleButton("B") end
+    SyncService:clearSession()
+    SyncService:clearRemoteCache()
+    SyncService:resetWifiPrewarm()
+    SyncService:resetDebugState()
+    SyncService:saveState({ uid = UID18, pin = PIN18, paired = true, crankUsed = true })
+    clearStatus()
+end
+local function hasLine(lines, fragment)
+    for _, l in ipairs(lines) do if l:find(fragment, 1, true) then return true end end
+    return false
+end
+
+local realGetIndex18, realIsIdTaken18 = ImageStore.getIndex, ImageStore.isIdTaken
+testIndex.images = { { id = "bild1", name = "bild1", frameCount = 1, lastEdited = 0 } }
+ImageStore.getIndex = function() return testIndex end
+ImageStore.isIdTaken = function(id)
+    for _, img in ipairs(testIndex.images) do if img.id == id then return true end end
+    return false
+end
+SyncService.AUTO_REFRESH = true
+SyncService.TOKEN_CACHE = true
+SyncService.KEEP_ALIVE = true
+SyncService.WIFI_WAIT_MS = 10000
+
+section("Spec 018: decodeChunked (FR-001)")
+check(SyncService.decodeChunked(chunkedWire(LIST18)) == LIST18, "Chunk-Folge wird exakt dekodiert")
+check(SyncService.decodeChunked("5;ext=1\r\nhallo\r\n0\r\n\r\n") == "hallo", "Chunk-Erweiterung ignoriert")
+check(SyncService.decodeChunked(LIST18) == nil, "normales JSON bleibt unberuehrt (nil)")
+check(SyncService.decodeChunked("ff\r\nzu kurz\r\n") == nil, "unvollstaendige Folge: nil")
+check(SyncService.decodeChunked("beef") == nil, "Hex-Wort ohne Rahmen: nil")
+
+section("Spec 018: Regression - gemessene Antwort (chunked, kein Content-Length, keep-alive) -> Server-Eintrag (SC-001)")
+reset18()
+local c0 = #mockConnections
+SelectionRoom:entered()
+check(SyncService:isBusy(), "Betreten startet den Abgleich")
+pump(1)
+check(#mockWifiEnableCalls > 0 and #mockConnections == c0, "Abgleich wartet auf das laufende WLAN-Vorwaermen (FR-006)")
+pump(2)
+check(#mockConnections == c0, "auch nach weiteren Frames noch kein Request")
+mockWifiEnableCalls[#mockWifiEnableCalls].callback(nil)
+pump(1)
+local loginConn = lastConn()
+check(#mockConnections == c0 + 1 and loginConn.lastPath == "/login" and loginConn.keepAlive == true,
+    "nach dem WLAN-Callback: Login mit keep-alive")
+deliver(loginConn, 200, CHUNKED_HEADERS, pieces(chunkedWire(LOGIN18), 3))
+pump(1)
+local listConn = lastConn()
+check(listConn ~= loginConn and listConn.lastPath == "/sync/images", "Login-Ende am Abschluss-Chunk erkannt, Liste folgt")
+check(listConn.lastHeaders and listConn.lastHeaders["X-Session-Token"] == TOK18, "Token aus dem dekodierten Login-Body")
+check(listConn.keepAlive == false, "Liste ohne keep-alive (FR-004)")
+check(loginConn.closeCount == 1, "Login-Verbindung ohne Content-Length nicht wiederverwendet")
+check(SyncService:isKeepAliveOff(), "keep-alive fuer die Sitzung aus")
+deliver(listConn, 200, CHUNKED_HEADERS, pieces(chunkedWire(LIST18), 4))
+pump(3)
+check(not SyncService:isBusy(), "Abgleich beendet ohne requestComplete")
+check(remoteIds() == "pocket-tilemap,service-manager,csm-demo-1", "alle drei Server-Eintraege erkannt (snake_case, 7 Frames)")
+SelectionRoom:update()
+do
+    local entries = SelectionRoom:getEntries()
+    local ptIdx, newIdx, remotes = nil, nil, 0
+    for i, e in ipairs(entries) do
+        if e.kind == "remote" then remotes = remotes + 1 end
+        if e.kind == "remote" and e.id == "pocket-tilemap" then ptIdx = i end
+        if e.kind == "new" then newIdx = i end
+    end
+    check(ptIdx ~= nil and newIdx ~= nil and ptIdx < newIdx, "Auswahlscreen-Modell: 'pocket-tilemap' als Server-Eintrag vor '+ New Image'")
+    check(remotes == 3 and entries[newIdx - 3].id == "pocket-tilemap" and entries[newIdx - 1].id == "csm-demo-1",
+        "3 Server-Eintraege in Server-Reihenfolge direkt vor dem Neu-Eintrag")
+    check(SelectionRoom.entryLabel(entries[ptIdx]) == "pocket-tilemap (on server, A: download)", "Namenszeile des Server-Eintrags")
+end
+do
+    local lines = SyncService:getDebugLines()
+    check(hasLine(lines, "server 3  server-only 3") and hasLine(lines, "keep-alive: off"), "Debug-Zustand: Zaehler und keep-alive")
+    check(hasLine(lines, "last: refresh") and hasLine(lines, " ok"), "Debug-Zustand: letzter Abgleich ok")
+end
+
+section("Spec 018: SDK dekodiert chunked selbst, Ende kommt spaet (US1 Szenario 2)")
+reset18()
+SyncService.WIFI_WAIT_MS = 0
+SyncService:refreshRemote(true)
+pump(1)
+local lc = lastConn()
+check(lc.lastPath == "/login" and lc.keepAlive == true, "Login mit keep-alive")
+deliver(lc, 200, PLAIN_NO_LENGTH, { LOGIN18 })
+pump(1)
+check(lastConn() == lc and SyncService:isBusy(), "ohne Content-Length: noch kein Ende direkt nach den Daten")
+mockTimeMs = mockTimeMs + SyncService.IDLE_COMPLETE_MS + 1
+pump(1)
+local lc2 = lastConn()
+check(lc2 ~= lc and lc2.lastPath == "/sync/images", "Ruhe + vollstaendiges JSON = Ende, Liste folgt")
+deliver(lc2, 200, PLAIN_NO_LENGTH, { LIST18 }, { closed = true })
+pump(3)
+check(not SyncService:isBusy() and remoteIds() == "pocket-tilemap,service-manager,csm-demo-1",
+    "Liste endet mit dem Schliessen durch den Server")
+
+section("Spec 018: Antwort mit Content-Length - keep-alive bleibt (Backend-Fix)")
+reset18()
+SyncService:refreshRemote(true)
+pump(1)
+local kc = lastConn()
+deliver(kc, 200, { ["Content-Length"] = tostring(#LOGIN18) }, { LOGIN18 }, { complete = true })
+pump(1)
+check(kc.keepAlive == true and lastConn() ~= kc and lastConn().lastPath == "/sync/images", "Login mit Content-Length per keep-alive, Liste folgt")
+check(not SyncService:isKeepAliveOff(), "keep-alive bleibt an")
+deliver(lastConn(), 200, { ["Content-Length"] = tostring(#LIST18) }, { LIST18 }, { complete = true })
+pump(3)
+check(remoteIds() == "pocket-tilemap,service-manager,csm-demo-1", "Liste geladen")
+
+section("Spec 018: Timeout - kein Request haengt (FR-003, SC-002)")
+reset18()
+SyncService:refreshRemote(true)
+pump(1)
+check(lastConn().lastPath == "/login", "Login gesendet")
+mockTimeMs = mockTimeMs + SyncService.REQUEST_TIMEOUT_MS - 1000
+pump(1)
+check(SyncService:isBusy(), "vor der Grenze: wartet noch")
+mockTimeMs = mockTimeMs + 1001
+pump(3)
+check(not SyncService:isBusy(), "nach 20 s: Vorgang beendet")
+check(SyncService:getTransientStatusMessage() == "Server timeout - list not loaded", "Timeout beim Abgleich sichtbar")
+check(hasLine(SyncService:getDebugLines(), "FAIL timeout"), "Timeout im Debug-Zustand")
+check(hasLine(SyncService:getDebugLogLines(), "err=timeout"), "SYNC-HTTP-Zeile mit err=timeout")
+SyncService:refreshRemote(false)
+check(SyncService:isBusy(), "Drossel nach Fehler zurueckgesetzt (FR-007)")
+drain18()
+
+section("Spec 018: Parse-Fehler und unerwarteter Status sichtbar, offline still (FR-005, FR-008)")
+reset18()
+SyncService:refreshRemote(true)
+pump(1)
+simulateHttpResponse(200, "<html>Wartung</html>")
+pump(3)
+check(SyncService:getTransientStatusMessage() == "Server list: invalid data", "ungueltiger Login-Body: Hinweis statt still")
+reset18()
+SyncService:refreshRemote(true)
+pump(1)
+simulateHttpResponse(200, LOGIN18); pump(1)
+simulateHttpResponse(200, "1f3\r\n{kaputt"); pump(3)
+check(SyncService:getTransientStatusMessage() == "Server list: invalid data", "ungueltige Liste: Hinweis")
+reset18()
+SyncService:refreshRemote(true)
+pump(1); simulateHttpResponse(200, LOGIN18); pump(1)
+simulateHttpResponse(500, "{}"); pump(3)
+check(SyncService:getTransientStatusMessage() == "Server list: HTTP 500", "HTTP 500: Hinweis mit Status")
+check(hasLine(SyncService:getDebugLines(), "HTTP 500"), "Status im Debug-Zustand")
+reset18()
+SyncService:refreshRemote(true)
+pump(1); simulateHttpResponse(0, ""); pump(3)
+check(SyncService:getTransientStatusMessage() == nil, "offline: kein Hinweis")
+check(hasLine(SyncService:getDebugLines(), "FAIL network"), "offline im Debug-Zustand vermerkt")
+
+section("Spec 018: Debug-Ansicht - oeffnen, scrollen, schliessen, keine Geheimnisse (FR-009..FR-011, SC-004)")
+reset18()
+for _ = 1, 12 do   -- mehr als 20 SYNC-Zeilen erzeugen
+    SyncService:refreshRemote(true)
+    pump(1)
+    if lastConn().lastPath == "/login" then simulateHttpResponse(200, LOGIN18); pump(1) end
+    simulateHttpResponse(200, LIST18); pump(3)
+end
+check(hasLine(SyncService:getDebugLines(), "last: refresh") and not hasLine(SyncService:getDebugLines(), "FAIL"),
+    "letzter Abgleich ok")
+check(#SyncService:getDebugLogLines() == 20, "Ringpuffer haelt genau die letzten 20 Zeilen")
+check(SyncService:openSyncCode() and SyncService:getCodeScreenKind() == "code", "Code-Screen offen")
+SyncService:handleButton("A")
+check(SyncService:isDebugViewOpen() and SyncService:isModal() and not SyncService:isShowingQrOverlay(),
+    "A im Code-Screen oeffnet die Debug-Ansicht")
+local realDrawText18 = playdate.graphics.drawText
+local realDrawAligned18 = playdate.graphics.drawTextAligned
+local alignedTexts18 = {}
+mockDrawTextCalls = {}
+rawset(playdate.graphics, "drawText", function(text, x, y) table.insert(mockDrawTextCalls, { text = text, x = x, y = y }) end)
+rawset(playdate.graphics, "drawTextAligned", function(text) table.insert(alignedTexts18, tostring(text)) end)
+SelectionRoom:update()
+local drawn = {}
+for _, c in ipairs(mockDrawTextCalls) do drawn[#drawn + 1] = tostring(c.text) end
+for _, t in ipairs(alignedTexts18) do drawn[#drawn + 1] = t end
+check(hasLine(drawn, "Sync debug") and hasLine(drawn, "..6789"), "Ansicht gezeichnet, ID maskiert")
+check(hasLine(drawn, "token cached: yes"), "Token nur als 'cached yes'")
+local leak = false
+for _, t in ipairs(drawn) do
+    if t:find(PIN18, 1, true) or t:find(TOK18, 1, true) or t:find(UID18, 1, true) or t:find("0a1b2c3d4e5f", 1, true) then leak = true end
+end
+for _, t in ipairs(SyncService:getDebugLines()) do
+    if t:find(PIN18, 1, true) or t:find(TOK18, 1, true) or t:find(UID18, 1, true) then leak = true end
+end
+check(not leak, "weder PIN noch Token noch volle UID in der Debug-Ansicht")
+local function shown()
+    local t = {}
+    for _, c in ipairs(mockDrawTextCalls) do t[#t + 1] = tostring(c.text) end
+    return table.concat(t, "|")
+end
+local before = shown()
+SelectionRoom:handleDownButton()
+SelectionRoom:handleDownButton()
+mockDrawTextCalls = {}
+SelectionRoom:update()
+local afterDpad = shown()
+check(afterDpad ~= before and not afterDpad:find("linked: yes", 1, true), "D-Pad runter scrollt")
+crankChangeValue = 90
+mockDrawTextCalls = {}
+SelectionRoom:update()
+crankChangeValue = 0
+check(shown() ~= afterDpad and SyncService:isDebugViewOpen() and SelectionRoom:getCrankAccumDegrees() == 0,
+    "Kurbel scrollt, keine Sync-Geste")
+SelectionRoom:handleBButton()
+check(not SyncService:isDebugViewOpen() and not SyncService:isModal(), "B schliesst die Debug-Ansicht")
+rawset(playdate.graphics, "drawText", realDrawText18)
+rawset(playdate.graphics, "drawTextAligned", realDrawAligned18)
+
+-- Aufraeumen
+drain18()
+SyncService.AUTO_REFRESH = false
+SyncService.TOKEN_CACHE = false
+SyncService.KEEP_ALIVE = false
+SyncService.WIFI_WAIT_MS = 0
+SyncService:clearSession()
+SyncService:resetWifiPrewarm()
+SyncService:resetDebugState()
+ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex18, realIsIdTaken18
 SyncService:clearRemoteCache()
 SyncService:saveState({})
 end)()
