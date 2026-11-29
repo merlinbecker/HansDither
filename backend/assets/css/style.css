@@ -266,3 +266,54 @@ input[type="file"] {
     outline: 2px solid #3498db;
     outline-offset: 2px;
 }
+
+/* ===========================================
+   Spec 012: Bild-Import
+   =========================================== */
+.import-page h2 {
+    margin-top: 1.5rem;
+    font-size: 1.1rem;
+}
+
+.crop-area {
+    max-width: 100%;
+    max-height: 60vh;
+    background: #eee;
+}
+
+.crop-area img {
+    display: block;
+    max-width: 100%;
+}
+
+.dither-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: center;
+    margin: 0.5rem 0 1rem;
+}
+
+.preview-wrap {
+    overflow-x: auto;
+}
+
+#dither-preview {
+    width: 800px;
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 1px solid #333;
+}
+
+.tile-info {
+    font-size: 0.9rem;
+    color: #555;
+}
+
+.action-link {
+    display: inline-block;
+    margin: 0.5rem 0 1rem;
+    font-weight: bold;
+}

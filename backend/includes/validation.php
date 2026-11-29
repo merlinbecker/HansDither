@@ -176,22 +176,60 @@ class Validation {
             return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames hat $frameCount Einträge, erlaubt sind 1 bis 12"];
         }
 
-        $expectedTiles = 25 * 15; // gridWidth x gridHeight, oben bereits exakt geprüft
+        // Spec 012 FR-015: neben v1.0 (flaches 375er-Array je Frame) auch
+        // v1.1 aus Spec 010 ({frameIndex, duration, layers:[{positions}]}),
+        // das das Gerät seit Spec 010 schreibt.
         foreach ($data['frames'] as $f => $frame) {
             if (!is_array($frame)) {
                 return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames[$f] ist kein Array"];
             }
-            $actual = count($frame);
-            if ($actual !== $expectedTiles) {
-                return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames[$f] hat $actual statt $expectedTiles Werte"];
-            }
-            foreach ($frame as $i => $tile) {
-                if (!is_numeric($tile) || (int) $tile < 1 || (int) $tile > $tileCount) {
-                    return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames[$f][$i] = $tile liegt außerhalb von 1..$tileCount"];
+            if (array_key_exists('layers', $frame)) {
+                if (!is_array($frame['layers'])) {
+                    return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames[$f].layers ist kein Array"];
                 }
+                $layerCount = count($frame['layers']);
+                if ($layerCount < 1 || $layerCount > 3) {
+                    return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames[$f].layers hat $layerCount Einträge, erlaubt sind 1 bis 3"];
+                }
+                foreach (array_values($frame['layers']) as $l => $layer) {
+                    if (!is_array($layer) || !isset($layer['positions']) || !is_array($layer['positions'])) {
+                        return ['valid' => false, 'error' => "JSON-Struktur ungültig: frames[$f].layers[$l].positions fehlt"];
+                    }
+                    // Position 0 ("leer") nur auf oberen Ebenen (save-format.md)
+                    $result = self::validatePositions($layer['positions'], $tileCount, $l > 0 ? 0 : 1, "frames[$f].layers[$l].positions");
+                    if (!$result['valid']) {
+                        return $result;
+                    }
+                }
+                continue;
+            }
+            if (array_key_exists('positions', $frame)) {
+                $frame = is_array($frame['positions']) ? $frame['positions'] : [];
+            }
+            $result = self::validatePositions($frame, $tileCount, 1, "frames[$f]");
+            if (!$result['valid']) {
+                return $result;
             }
         }
 
+        return ['valid' => true, 'error' => null];
+    }
+
+    /**
+     * Prüft ein Positions-Array: genau 25×15 Werte im Bereich min..tileCount.
+     */
+    private static function validatePositions(array $positions, int $tileCount, int $min, string $label): array {
+        $expectedTiles = 25 * 15; // gridWidth x gridHeight, oben bereits exakt geprüft
+        $actual = count($positions);
+        if ($actual !== $expectedTiles) {
+            return ['valid' => false, 'error' => "JSON-Struktur ungültig: $label hat $actual statt $expectedTiles Werte"];
+        }
+        foreach (array_values($positions) as $i => $tile) {
+            if (!is_numeric($tile) || (int) $tile < $min || (int) $tile > $tileCount) {
+                $shown = is_scalar($tile) ? (string) $tile : gettype($tile);
+                return ['valid' => false, 'error' => "JSON-Struktur ungültig: {$label}[$i] = $shown liegt außerhalb von $min..$tileCount"];
+            }
+        }
         return ['valid' => true, 'error' => null];
     }
 
@@ -218,8 +256,10 @@ class Validation {
             return ['valid' => false, 'error' => 'JSON muss ein Objekt oder Array sein'];
         }
 
-        // Struktur-Schema prüfen (Spec 007, FR-007/FR-008/FR-009, R4)
-        $schemaResult = self::validateFramesJsonSchema((array) $data);
+        // Struktur-Schema prüfen (Spec 007, FR-007/FR-008/FR-009, R4).
+        // Spec 012: assoziativ dekodieren — v1.1-Frames sind JSON-Objekte und
+        // blieben bei json_decode($content) als stdClass zurück.
+        $schemaResult = self::validateFramesJsonSchema((array) json_decode($content, true));
         if (!$schemaResult['valid']) {
             return $schemaResult;
         }

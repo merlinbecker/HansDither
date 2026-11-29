@@ -39,9 +39,12 @@ class PdiParser {
      * Parst eine PDI-Datei vollständig
      *
      * @param string $file_path Pfad zur .pdi-Datei
-     * @return array|false ['width', 'height', 'rows'] oder false.
+     * @return array|false ['width', 'height', 'rows', 'alpha'] oder false.
      *         rows: Array von Strings (ein Zeichen pro Pixel, '1' = weiß, '0' = schwarz);
      *         transparente Pixel (Alpha-Maske) werden als weiß ('1') geliefert.
+     *         alpha (Spec 012): null ohne Alpha-Ebene, sonst Zeilen-Strings
+     *         ('1' = deckend, '0' = transparent) — für die Ebenen-Komposition
+     *         (FrameComposer); bestehende Aufrufer ignorieren das Feld.
      */
     public static function parseFile(string $file_path) {
         $data = file_get_contents($file_path);
@@ -119,8 +122,11 @@ class PdiParser {
         }
 
         $rows = [];
+        $alpha_rows = $alpha_data !== null ? [] : null;
         for ($y = 0; $y < $full_height; $y++) {
             $row = str_repeat('1', $full_width); // Default: weiß (wie Referenz-Konverter)
+            // Beschnittene Ränder sind transparent (pdi.md: "Transparent edges are not stored")
+            $arow = str_repeat('0', $full_width);
 
             $cy = $y - $clip_top;
             if ($cy >= 0 && $cy < $clip_height) {
@@ -136,18 +142,23 @@ class PdiParser {
                             continue; // transparent → weiß lassen
                         }
                     }
+                    $arow[$clip_left + $x] = '1';
 
                     $row[$clip_left + $x] = $bit === 1 ? '1' : '0';
                 }
             }
 
             $rows[] = $row;
+            if ($alpha_rows !== null) {
+                $alpha_rows[] = $arow;
+            }
         }
 
         return [
             'width' => $full_width,
             'height' => $full_height,
             'rows' => $rows,
+            'alpha' => $alpha_rows,
         ];
     }
 }

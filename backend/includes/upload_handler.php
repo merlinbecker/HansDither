@@ -8,6 +8,8 @@
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/validation.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/sync_api.php';
+require_once __DIR__ . '/image_import.php';
 
 class UploadHandler {
     
@@ -41,6 +43,59 @@ class UploadHandler {
             return ['status' => 'error', 'error' => $json_validation['error'], 'http_code' => $json_validation['http_code'] ?? 400];
         }
 
+        // 4.–9. Speichern (gemeinsamer Pfad mit dem Web-Import, Spec 012)
+        return self::persistProject($uid, $client_image_id, function (string $pdi_path, string $json_path) use ($pdi_file, $json_file) {
+            if (!move_uploaded_file($pdi_file['tmp_name'], $pdi_path)) {
+                return 'Konnte PDI-Datei nicht speichern';
+            }
+            if (!move_uploaded_file($json_file['tmp_name'], $json_path)) {
+                return 'Konnte JSON-Datei nicht speichern';
+            }
+            return true;
+        }, false);
+    }
+
+    /**
+     * Web-Import (Spec 012 contracts/import-api.md): wählt unter Row-Lock eine
+     * freie Projekt-ID (baseId, baseId-2, …), baut mit dieser ID als Namen
+     * das native Projekt aus den 1-Bit-Zeilen und speichert es als Neuanlage
+     * (nie Update-in-place — ein Import überschreibt nie ein vorhandenes
+     * Projekt).
+     *
+     * @param array $rows 240 Zeilen à 400 Zeichen ('1' = weiß, '0' = schwarz)
+     */
+    public static function persistImport(string $uid, string $baseId, array $rows): array {
+        if (!Auth::uidExists($uid)) {
+            return ['status' => 'error', 'error' => 'UID nicht gefunden', 'http_code' => 404];
+        }
+        $tileCount = null;
+        $result = self::persistProject($uid, $baseId, function (string $pdi_path, string $json_path, string $finalId) use ($rows, &$tileCount) {
+            $project = ImageImport::buildProject($rows, $finalId);
+            $tileCount = $project['tileCount'];
+            if (file_put_contents($pdi_path, $project['pdi']) === false) {
+                return 'Konnte PDI-Datei nicht speichern';
+            }
+            if (file_put_contents($json_path, $project['json']) === false) {
+                return 'Konnte JSON-Datei nicht speichern';
+            }
+            return true;
+        }, true);
+        if (($result['status'] ?? '') === 'success') {
+            $result['tile_count'] = $tileCount;
+        }
+        return $result;
+    }
+
+    /**
+     * Gemeinsamer Speicherpfad für Geräte-Upload und Web-Import.
+     *
+     * @param string|null $client_image_id Projekt-ID (Gerät: image_id; Import: Basis-ID)
+     * @param callable $writeFiles fn(string pdi_path, string json_path, string finalId): true|string
+     *        schreibt beide Dateien; liefert true oder eine Fehlermeldung
+     * @param bool $autoSuffix true (Import): nie aktualisieren, sondern freie ID
+     *        mit Suffix -2, -3, … wählen; false (Gerät): Update-in-place (Spec 004 R9)
+     */
+    private static function persistProject(string $uid, ?string $client_image_id, callable $writeFiles, bool $autoSuffix): array {
         // 4. Upload-Verzeichnis für UID erstellen
         $upload_dir = UPLOADS_DIR . '/' . $uid;
         if (!is_dir($upload_dir)) {
@@ -56,6 +111,20 @@ class UploadHandler {
         // Transaktion, damit der Lock nicht länger als nötig gehalten wird.
         db()->beginTransaction();
         db()->query('SELECT uid FROM users WHERE uid = ? FOR UPDATE', $uid);
+
+        // Spec 012: Import wählt unter dem Lock eine noch freie ID
+        if ($autoSuffix) {
+            $base = $client_image_id ?? 'import';
+            $candidate = $base;
+            for ($n = 2; $n <= 100; $n++) {
+                $taken = db()->queryScalar('SELECT COUNT(*) FROM images WHERE uid = ? AND client_image_id = ?', $uid, $candidate);
+                if ((int)$taken === 0) {
+                    break;
+                }
+                $candidate = $base . '-' . $n;
+            }
+            $client_image_id = $candidate;
+        }
 
         // 4a. Update-in-place: existiert bereits ein Eintrag für (uid, client_image_id)?
         // Spec 009 research.md R4: pdi_path/json_path/png_path/gif_path werden
@@ -74,6 +143,10 @@ class UploadHandler {
                 $uid, $client_image_id
             );
             if ($existing && !empty($existing)) {
+                if ($autoSuffix) {
+                    db()->rollback();
+                    return ['status' => 'error', 'error' => 'Kein freier Projektname gefunden', 'http_code' => 409];
+                }
                 $existing_image_id = $existing[0]['id'];
                 $old_pdi_path = $existing[0]['pdi_path'];
                 $old_json_path = $existing[0]['json_path'];
@@ -102,25 +175,22 @@ class UploadHandler {
         // übermittelten, aus dem Playdate-Projektnamen abgeleiteten Bezeichner
         // (client_image_id) statt der internen Zufalls-ID; fehlt er, Fallback
         // auf die bisherige ID (research.md R3). client_image_id ist bereits in
-        // upload.php gegen ^[a-z0-9\-]{1,64}$ validiert — kein Pfad-/
-        // Verzeichnistraversierungs-Risiko (FR-009). Die interne $image_id
-        // bleibt unverändert der DB-Primärschlüssel für Adressierung/
+        // upload.php gegen ^[a-z0-9\-]{1,64}$ validiert (Import: sanitizeName)
+        // — kein Pfad-/Verzeichnistraversierungs-Risiko (FR-009). Die interne
+        // $image_id bleibt unverändert der DB-Primärschlüssel für Adressierung/
         // Berechtigungsprüfung (FR-008).
         $base = $client_image_id ?? $image_id;
         $pdi_path = $upload_dir . '/' . $base . '.pdi';
         $json_path = $upload_dir . '/' . $base . '.json';
 
-        if (!move_uploaded_file($pdi_file['tmp_name'], $pdi_path)) {
-            db()->rollback();
-            return ['status' => 'error', 'error' => 'Konnte PDI-Datei nicht speichern', 'http_code' => 500];
-        }
-
-        if (!move_uploaded_file($json_file['tmp_name'], $json_path)) {
+        $written = $writeFiles($pdi_path, $json_path, $base);
+        if ($written !== true) {
             if ($existing_image_id === null) {
-                unlink($pdi_path);
+                @unlink($pdi_path);
+                @unlink($json_path);
             }
             db()->rollback();
-            return ['status' => 'error', 'error' => 'Konnte JSON-Datei nicht speichern', 'http_code' => 500];
+            return ['status' => 'error', 'error' => is_string($written) ? $written : 'Konnte Dateien nicht speichern', 'http_code' => 500];
         }
 
         // 7. DB-Eintrag erstellen oder aktualisieren
@@ -145,8 +215,8 @@ class UploadHandler {
 
         if (!$success) {
             if ($existing_image_id === null) {
-                unlink($pdi_path);
-                unlink($json_path);
+                @unlink($pdi_path);
+                @unlink($json_path);
             }
             db()->rollback();
             return ['status' => 'error', 'error' => 'Fehler beim Speichern in Datenbank', 'http_code' => 500];
@@ -184,11 +254,17 @@ class UploadHandler {
             }
         }
 
-        // 9. PNG asynchron generieren (on-demand, nicht sofort)
+        // 9. PNG asynchron generieren (on-demand, nicht sofort).
+        // Spec 012 S-04: Hash des gespeicherten Stands für den Sync-Record des Geräts.
+        $pdi_bytes = @file_get_contents($pdi_path);
+        $json_bytes = @file_get_contents($json_path);
+        $hash = ($pdi_bytes !== false && $json_bytes !== false) ? SyncApi::projectHash($pdi_bytes, $json_bytes) : null;
 
         return [
             'status' => 'success',
             'image_id' => $image_id,
+            'client_image_id' => $client_image_id,
+            'hash' => $hash,
             'message' => $existing_image_id !== null ? 'Aktualisierung erfolgreich. PNG wird neu generiert.' : 'Upload erfolgreich. PNG wird generiert.',
             'http_code' => 201
         ];
@@ -243,7 +319,7 @@ class UploadHandler {
      */
     public static function getImage(string $image_id, string $uid) {
         $images = db()->query(
-            'SELECT id, uid, pdi_path, json_path, png_path, gif_path, uploaded_at FROM images WHERE id = ? AND uid = ?',
+            'SELECT id, uid, client_image_id, pdi_path, json_path, png_path, gif_path, uploaded_at FROM images WHERE id = ? AND uid = ?',
             $image_id, $uid
         );
         
@@ -262,7 +338,7 @@ class UploadHandler {
      */
     public static function getAllImages(string $uid): array {
         $images = db()->query(
-            'SELECT id, uid, pdi_path, json_path, png_path, gif_path, uploaded_at FROM images WHERE uid = ? ORDER BY uploaded_at DESC',
+            'SELECT id, uid, client_image_id, pdi_path, json_path, png_path, gif_path, uploaded_at FROM images WHERE uid = ? ORDER BY uploaded_at DESC',
             $uid
         );
         

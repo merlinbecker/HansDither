@@ -19,6 +19,7 @@ require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/upload_handler.php';
 require_once __DIR__ . '/pdi_parser.php';
 require_once __DIR__ . '/gif_encoder.php';
+require_once __DIR__ . '/frame_composer.php';
 
 class Renderer {
 
@@ -27,7 +28,6 @@ class Renderer {
     private static $canvasHeight = 240;
 
     /** Spec 001: Tile-Raster */
-    private static $tileSize = 16;
     private static $tilesPerRow = 25;
 
     /**
@@ -173,9 +173,10 @@ class Renderer {
 
     /**
      * Lädt sheet.pdi + frames.json und schneidet die Tiles zurecht
+     * (Spec 012: inkl. Alpha je Tile, Slicing in FrameComposer)
      *
      * @param array $image Image-Datensatz (pdi_path, json_path)
-     * @return array|false ['tiles' => [tileIndex1based => rows[16] à 16 Zeichen], 'frames' => array, 'tileCount' => int]
+     * @return array|false ['tiles' => FrameComposer::sliceTiles(), 'frames' => array, 'gridWidth', 'gridHeight']
      */
     private static function loadAssets(array $image) {
         $sheet = PdiParser::parseFile($image['pdi_path']);
@@ -194,82 +195,31 @@ class Renderer {
 
         $grid_w = (int)($meta['gridWidth'] ?? self::$tilesPerRow);
         $grid_h = (int)($meta['gridHeight'] ?? 15);
-        $tile_count = (int)($meta['tileCount'] ?? 0);
-
         if ($grid_w <= 0 || $grid_h <= 0) {
             return false;
         }
 
-        // Tiles aus dem Sheet slicen (Spec 001: 25 Tiles/Zeile, 16×16)
-        $ts = self::$tileSize;
-        $sheet_tiles_per_row = max(1, intdiv($sheet['width'], $ts));
-        $max_tiles = $sheet_tiles_per_row * intdiv($sheet['height'], $ts);
-        if ($tile_count <= 0 || $tile_count > $max_tiles) {
-            $tile_count = $max_tiles;
-        }
-
-        $tiles = [];
-        for ($n = 1; $n <= $tile_count; $n++) {
-            $cell_x = (($n - 1) % $sheet_tiles_per_row) * $ts;
-            $cell_y = intdiv($n - 1, $sheet_tiles_per_row) * $ts;
-
-            $tile_rows = [];
-            for ($y = 0; $y < $ts; $y++) {
-                $tile_rows[] = substr($sheet['rows'][$cell_y + $y], $cell_x, $ts);
-            }
-            $tiles[$n] = $tile_rows;
-        }
-
         return [
-            'tiles' => $tiles,
+            'tiles' => FrameComposer::sliceTiles($sheet, (int)($meta['tileCount'] ?? 0)),
             'frames' => array_values($meta['frames']),
-            'tileCount' => $tile_count,
             'gridWidth' => $grid_w,
             'gridHeight' => $grid_h,
         ];
     }
 
     /**
-     * Setzt einen Frame aus Tiles zum 400×240-Canvas zusammen
+     * Setzt einen Frame zum 400×240-Canvas zusammen (v1.0 flach oder v1.1
+     * mit Ebenen, Spec 012 FR-015 — Logik in FrameComposer)
      *
      * @param array $assets Ergebnis von loadAssets()
      * @param int $frame_index 0-basierter Frame-Index
      * @return array|false Zeilen-Strings ('1' = weiß, '0' = schwarz) oder false
      */
     private static function composeFrame(array $assets, int $frame_index) {
-        if (!isset($assets['frames'][$frame_index]) || !is_array($assets['frames'][$frame_index])) {
+        if (!isset($assets['frames'][$frame_index])) {
             return false;
         }
-
-        $indices = array_values($assets['frames'][$frame_index]);
-        $grid_w = $assets['gridWidth'];
-        $grid_h = $assets['gridHeight'];
-        $ts = self::$tileSize;
-        $white_tile = array_fill(0, $ts, str_repeat('1', $ts));
-
-        // Canvas mit Weiß initialisieren
-        $rows = array_fill(0, self::$canvasHeight, str_repeat('1', self::$canvasWidth));
-
-        for ($gy = 0; $gy < $grid_h; $gy++) {
-            for ($gx = 0; $gx < $grid_w; $gx++) {
-                $idx = $indices[$gy * $grid_w + $gx] ?? 1;
-
-                // Spec 001: ungültiger Index → Fallback Tile 1 (Weiß)
-                $tile = $assets['tiles'][$idx] ?? $white_tile;
-
-                $px = $gx * $ts;
-                $py = $gy * $ts;
-                if ($px + $ts > self::$canvasWidth || $py + $ts > self::$canvasHeight) {
-                    continue;
-                }
-
-                for ($y = 0; $y < $ts; $y++) {
-                    $rows[$py + $y] = substr_replace($rows[$py + $y], $tile[$y], $px, $ts);
-                }
-            }
-        }
-
-        return $rows;
+        return FrameComposer::compose($assets['tiles'], $assets['frames'][$frame_index], $assets['gridWidth'], $assets['gridHeight']);
     }
 
     /**

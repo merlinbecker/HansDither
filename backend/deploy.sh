@@ -209,13 +209,17 @@ Header set Access-Control-Allow-Methods "GET, POST, OPTIONS"
 Header set Access-Control-Allow-Headers "Content-Type, X-Session-Token, X-UID, X-PIN"
 
 # ===========================================
-# Routing (contracts E-01..E-08, E-08b seit Spec 009): Front-Controller
+# Routing (contracts E-01..E-08, E-08b seit Spec 009, /sync + /import seit Spec 012): Front-Controller
 # ===========================================
 RewriteRule ^$ public/index.php [L]
 RewriteRule ^index\.php$ public/index.php [L]
 RewriteRule ^(pair|login|images|logout)$ public/index.php [L]
 RewriteRule ^upload(\.php)?$ public/upload.php [L]
 RewriteRule ^download/(pdi|json|png|tilemap|gif)/[A-Za-z0-9-]+$ public/download.php [L]
+# Spec 012: Geraete-Sync (Download aufs Playdate) und Web-Import
+RewriteRule ^sync/images$ public/sync.php [L]
+RewriteRule ^sync/(sheet|frames)/[A-Za-z0-9-]+$ public/sync.php [L]
+RewriteRule ^import$ public/import.php [L]
 
 # ===========================================
 # Sicherheit / Fehlerbehandlung

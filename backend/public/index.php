@@ -410,12 +410,16 @@ function showImagesPage(string $uid, string $token, array $images): void {
         <p>UID: <strong><?php echo htmlspecialchars($uid); ?></strong></p>
         <p><a href="/logout?token=<?php echo htmlspecialchars($token); ?>">Abmelden</a></p>
 
-        <?php if ($uploadStatus === 'ok'): ?>
+        <?php if (($_GET['import'] ?? '') === 'ok'): ?>
+            <div class="success">Bild importiert. Auf dem Playdate: Kurbel zwei Umdrehungen rückwärts (gegen den Uhrzeigersinn) zum Herunterladen.</div>
+        <?php elseif ($uploadStatus === 'ok'): ?>
             <div class="success">Upload erfolgreich.</div>
         <?php elseif ($uploadError === 'invalid'): ?>
             <div class="error">Upload fehlgeschlagen. Bitte prüfe PDI/JSON und versuche es erneut.</div>
         <?php endif; ?>
         
+        <p><a class="action-link" href="/import?uid=<?php echo urlencode($uid); ?>&amp;token=<?php echo urlencode($token); ?>">+ Bild importieren (Foto zuschneiden &amp; dithern)</a></p>
+
         <h2>Upload-Formular</h2>
         <form action="/upload.php" method="POST" enctype="multipart/form-data" class="form">
             <input type="hidden" name="uid" value="<?php echo htmlspecialchars($uid); ?>">
@@ -436,7 +440,7 @@ function showImagesPage(string $uid, string $token, array $images): void {
             <table class="images-table">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th>Name</th>
                         <th>Datum</th>
                         <th>Frames</th>
                         <th>JSON</th>
@@ -448,7 +452,7 @@ function showImagesPage(string $uid, string $token, array $images): void {
                     <?php foreach ($images as $image): ?>
                         <?php $frameCount = UploadHandler::getFrameCount($image) ?? 1; ?>
                         <tr>
-                            <td><?php echo htmlspecialchars(substr($image['id'], 0, 8)); ?>...</td>
+                            <td><?php echo htmlspecialchars($image['client_image_id'] ?? (substr($image['id'], 0, 8) . '...')); ?></td>
                             <td><?php echo htmlspecialchars(date('d.m.Y H:i', strtotime($image['uploaded_at']))); ?></td>
                             <td>
                                 <div class="frame-gallery">
