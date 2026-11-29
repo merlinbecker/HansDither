@@ -47,7 +47,6 @@
 import "CoreLibs/graphics"
 import "CoreLibs/qrcode"
 import "RoomOperation"
-import "loadingBar"
 import "ImageStore"
 
 local gfx = playdate.graphics
@@ -65,6 +64,14 @@ SyncService.GESTURE_VISIBLE_DEGREES = 15
 -- Lader geprueft, bevor sie das Zielbild ersetzen (FR-010). "_" kommt in
 -- sanitizeName()-IDs nie vor -> keine Kollision mit echten Bildern.
 SyncService.DOWNLOAD_STAGING_ID = "_incoming"
+-- Spec 014: Hintergrund-Abgleich (beim Start, beim Betreten des Auswahl-
+-- screens, nach jedem Sync). AUTO_REFRESH schaltet ihn ab (Headless-Tests).
+SyncService.AUTO_REFRESH = true
+SyncService.REFRESH_MIN_INTERVAL_MS = 60000
+-- Spec 014: Hooks, die main.lua setzt (Standard: nur Auswahlscreen aktiv,
+-- kein Bild im Editor offen) — SyncService kennt die Raeume nicht direkt.
+SyncService.isSelectionActive = function() return true end
+SyncService.isImageOpen = function(id) return false end
 
 -- ── Logging (Nutzer-Feedback: Ablauf im Simulator-Log nachvollziehen) ────
 --
@@ -77,21 +84,43 @@ end
 -- ── Modul-Zustand ─────────────────────────────────────────────────────────
 
 local cachedState = nil        -- sync/state, lazy geladen
-local overlay = loadingBar.new()
-local operation = nil          -- aktive RoomOperation (Pairing+Login+Upload-Kette)
+local operation = nil          -- aktive RoomOperation (laufender Hintergrund-Job)
 local pinSeeded = false
 
-local resultModalActive = false  -- Vollbild-QR+PIN-Ergebnisscreen nach erfolgreichem Upload
+-- Spec 014: Sync-Jobs laufen im Hintergrund. Statt des modalen loadingBar
+-- bekommt RoomOperation ein "stilles" Overlay, das nur den Phasentext fuer
+-- die dezente Statuszeile mitschreibt. Weitere Jobs warten in einer Queue.
+local jobQueue = {}            -- { { label, phase, factory, onDone, key }, ... }
+local jobLabel = nil           -- Text des laufenden Jobs fuer die Statuszeile
+local jobKey = nil             -- Kennung des laufenden Jobs (Duplikat-Schutz)
+local silentOverlay = {
+    show = function(self, title, detail) end,
+    setDetail = function(self, detail) end,
+    finish = function(self) end,
+    fail = function(self, err) end,
+}
+
+-- Spec 014: Hintergrund-Abgleich. Letzte Server-Liste nur im Speicher
+-- (research.md R3); stateVersion zaehlt jede fuer die Anzeige relevante
+-- Aenderung (Liste geladen, Sync-Record geschrieben), damit SelectionRoom
+-- ihr Raster neu aufbaut.
+local remoteList = nil         -- Array der Server-Projekte (GET /sync/images) oder nil
+local lastRefreshMs = nil
+local stateVersion = 0
+local pickerWanted = false     -- Kurbel rueckwaerts: Liste nach dem Laden als Picker zeigen
+
+local resultModalActive = false  -- Vollbild-Code-Screen (QR+ID+PIN bzw. Hinweis)
+local resultModalKind = "upload" -- Spec 014: "upload" | "code" | "unlinked"
 local qrImage = nil
 local qrForUid = nil
 local qrPendingForUid = nil    -- uid, für die aktuell asynchron generiert wird
 
 -- Spec 012: Download-Liste, Ergebnis-Screen und Bibliotheks-Aenderung
 local downloadPicker = nil      -- { items = {...}, selected = n, top = n, token = "..." }
-local downloadResult = nil      -- { name = "...", id = "...", asCopy = bool }
 local libraryChangedId = nil    -- einmalig von SelectionRoom abgeholt (consumeLibraryChange)
 local statusMessage = nil      -- kurzzeitige Statusmeldung (z. B. Fehlertext)
 local statusUntilMs = nil
+local statusDurationMs = 3000
 
 -- ── Persistenz (data-model.md SyncState) ─────────────────────────────────
 
@@ -508,7 +537,9 @@ end
 --   { ok = false, reason = "local_read_error" }                        (sheet/frames.json fehlt)
 --   { ok = false, reason = "network", detail = "..." }
 --   { ok = false, reason = "upload_failed", detail = "..." }
-local function attemptUpload(imageId)
+-- Spec 014: snapshot = { pdi, json } wird beim Start gelesen (startSync);
+-- ohne snapshot (Dev-Trigger) wie bisher erst nach dem Login.
+local function attemptUpload(imageId, snapshot)
     logSync("upload: attempt imageId=%s", imageId)
     local st = SyncService:getState()
     local authResult = ensurePairedAndLoggedIn(st.uid, st.pin)
@@ -522,8 +553,13 @@ local function attemptUpload(imageId)
         SyncService:saveState(st)
     end
 
-    local pdiBytes = SyncService:readFileBytes("saves/" .. imageId .. "/sheet")
-    local jsonBytes = SyncService:readFileBytes("saves/" .. imageId .. "/frames.json")
+    local pdiBytes, jsonBytes
+    if snapshot then
+        pdiBytes, jsonBytes = snapshot.pdi, snapshot.json
+    else
+        pdiBytes = SyncService:readFileBytes("saves/" .. imageId .. "/sheet")
+        jsonBytes = SyncService:readFileBytes("saves/" .. imageId .. "/frames.json")
+    end
     if not pdiBytes or not jsonBytes then
         logSync("upload: local_read_error (pdi=%s json=%s)", tostring(pdiBytes ~= nil), tostring(jsonBytes ~= nil))
         return { ok = false, reason = "local_read_error" }
@@ -562,16 +598,16 @@ end
 
 -- T022: 401 (abgelaufenes Token) -> genau ein Retry mit frischem Login.
 -- Alle anderen Fehler werden nicht automatisch wiederholt.
-local function uploadWithRetry(imageId)
-    local result = attemptUpload(imageId)
+local function uploadWithRetry(imageId, snapshot)
+    local result = attemptUpload(imageId, snapshot)
     if not result.ok and result.reason == "token_expired" then
         logSync("upload: token expired, retrying once with fresh login")
-        result = attemptUpload(imageId)
+        result = attemptUpload(imageId, snapshot)
     end
     return result
 end
 
--- ── Statusanzeige (FR-012) ────────────────────────────────────────────────
+-- ── Statusanzeige (FR-012; Spec 014 FR-001) ───────────────────────────────
 --
 -- ASCII-only: der Playdate-System-Font ersetzt Umlaute/Em-Dash/Ellipsis
 -- durch ein Ersatzzeichen ("�") statt sie darzustellen — auf echtem Gerät
@@ -579,30 +615,78 @@ end
 -- nicht erkennbar. Alle Sync-UI-Strings sind daher bewusst Englisch (wie
 -- der Rest der App-UI) und ASCII-only.
 
+-- Spec 014: Die Anzeigedauer startet erst beim ersten Abholen (= erstes
+-- Zeichnen im Auswahlscreen). So geht ein Hinweis aus einem Hintergrund-Job,
+-- der waehrend der Arbeit im Editor fertig wurde, nicht ungesehen verloren.
 local function showStatus(text, durationMs)
     statusMessage = text
-    statusUntilMs = playdate.getCurrentTimeMilliseconds() + (durationMs or 3000)
+    statusDurationMs = durationMs or 3000
+    statusUntilMs = nil
 end
 
-function SyncService:getStatusText()
+-- Spec 014: verknuepft = mindestens ein erfolgreicher Login (paired) + UID
+function SyncService:isLinked()
     local st = SyncService:getState()
-    if st.paired then
-        return "linked to " .. BACKEND_HOST
+    return st.paired == true and type(st.uid) == "string"
+end
+
+-- Statuszeile unten rechts im Auswahlscreen: die vollstaendige UID, damit
+-- der Nutzer sie im Web eintippen kann (Spec 014 FR-001). Nie die PIN.
+function SyncService:getStatusText()
+    if SyncService:isLinked() then
+        return "ID " .. SyncService:getState().uid
     end
     return "not linked yet"
 end
 
 function SyncService:getTransientStatusMessage()
-    if statusMessage and playdate.getCurrentTimeMilliseconds() > statusUntilMs then
-        statusMessage = nil
+    if statusMessage then
+        local now = playdate.getCurrentTimeMilliseconds()
+        if statusUntilMs == nil then
+            statusUntilMs = now + (statusDurationMs or 3000)
+        elseif now > statusUntilMs then
+            statusMessage = nil
+            statusUntilMs = nil
+        end
     end
     return statusMessage
 end
 
--- ── QR+PIN-Ergebnisscreen (Vollbild, nach erfolgreichem Upload) ──────────
+-- Spec 014: dezente Fortschrittsanzeige des laufenden Hintergrund-Jobs
+-- (ASCII-Spinner + Text, z. B. "/ uploading hero (+1)"), nil ohne Job.
+local SPINNER = { "|", "/", "-", "\\" }
+function SyncService:getJobStatusText()
+    if operation == nil or jobLabel == nil then
+        return nil
+    end
+    local frame = (playdate.getCurrentTimeMilliseconds() // 150) % #SPINNER + 1
+    local text = SPINNER[frame] .. " " .. jobLabel
+    if #jobQueue > 0 then
+        text = text .. " (+" .. #jobQueue .. ")"
+    end
+    return text
+end
+
+-- Spec 014: Zaehler fuer anzeigerelevante Aenderungen (Server-Liste geladen,
+-- Sync-Record geschrieben). SelectionRoom baut ihr Raster neu, wenn er sich
+-- aendert.
+function SyncService:getStateVersion()
+    return stateVersion
+end
+
+local function bumpStateVersion()
+    stateVersion = stateVersion + 1
+end
+
+-- ── Code-Screen: QR + ID + PIN (Vollbild, modal; Spec 004 FR-007a, Spec 014) ─
 
 function SyncService:isShowingQrOverlay()
     return resultModalActive
+end
+
+-- "upload" | "code" | "unlinked" (nur aussagekraeftig, solange sichtbar)
+function SyncService:getCodeScreenKind()
+    return resultModalKind
 end
 
 -- B-Taste: aktives Ergebnis-Overlay schließen (SelectionRoom ruft das aus
@@ -615,84 +699,153 @@ function SyncService:dismissQrOverlay()
     return false
 end
 
--- ── Betriebszustand (SelectionRoom fragt das für needsRedraw/Crank-Drain ab) ──
+-- Spec 014 FR-005/FR-006: Systemmenue "sync code". Oeffnet den Code-Screen
+-- (verknuepft + PIN vorhanden) bzw. den Hinweis "Not linked yet". Erzeugt
+-- NIE eine UID/PIN und startet keinen Netzwerkzugriff (FR-003). Gibt true
+-- zurueck, wenn etwas geoeffnet wurde.
+function SyncService:openSyncCode()
+    if SyncService:isModal() then
+        return false
+    end
+    local st = SyncService:getState()
+    if SyncService:isLinked() and type(st.pin) == "string" then
+        resultModalKind = "code"
+        SyncService:getQrImage(st.uid)  -- asynchron, Cache wie nach dem Upload
+    else
+        resultModalKind = "unlinked"
+    end
+    resultModalActive = true
+    return true
+end
 
+-- ── Betriebszustand ───────────────────────────────────────────────────────
+
+-- true, solange ein Hintergrund-Job laeuft. Spec 014: blockiert die Bedienung
+-- NICHT mehr (SelectionRoom sperrt nur noch bei isModal()).
 function SyncService:isBusy()
     return operation ~= nil
 end
 
--- Von SelectionRoom jeden Frame aufgerufen: treibt eine laufende
--- RoomOperation (Pairing+Login+Upload-Kette, MIT loadingBar-Overlay) weiter.
+local startNextJob
+
+-- Jeden Frame aufgerufen (SelectionRoom:update, sonst main.lua): treibt den
+-- laufenden Job ein Stueck weiter. Netzwerk-Wartezeit kostet hier nur ein
+-- coroutine.resume pro Frame (httpAndWait wartet callback-getrieben).
 function SyncService:tick()
     if operation == nil then
+        startNextJob()
         return
     end
     operation:resume(function(err)
         operation = nil
+        jobLabel, jobKey = nil, nil
         logSync("chain CRASHED: %s", tostring(err))
         showStatus("Error: " .. tostring(err))
     end)
+    if operation == nil then
+        startNextJob()
+    end
 end
 
+-- Nur noch modale Screens; kein Warte-Overlay mehr (Spec 014)
 function SyncService:draw()
-    overlay:draw()
     if resultModalActive then
         SyncService:drawResultModal()
     elseif downloadPicker then
         SyncService:drawDownloadPicker()
-    elseif downloadResult then
-        SyncService:drawDownloadResult()
     end
 end
 
 -- Vollbild statt kleiner Box (Nutzer-Feedback: eine schwebende Box ließ das
 -- Kreisraster im Hintergrund durchscheinen und wirkte unaufgeräumt) —
 -- deckt zusätzlich Statuszeile/Crank-Hinweis darunter vollständig ab.
+-- Spec 014: gleiches Layout nach dem Upload ("Uploaded!") und ueber das
+-- Systemmenue ("Sync code"); dazu UID als Text und Web-Adresse.
 function SyncService:drawResultModal()
-    local st = SyncService:getState()
-    if not st.uid then return end
-
     gfx.setColor(gfx.kColorWhite)
     gfx.fillRect(0, 0, 400, 240)
+    gfx.setColor(gfx.kColorBlack)
+
+    local st = SyncService:getState()
+    if resultModalKind == "unlinked" or not st.uid or not st.pin then
+        gfx.drawTextAligned("*Not linked yet*", 200, 60, kTextAlignment.center)
+        gfx.drawTextAligned("Crank forward 2 turns on an image to upload it", 200, 100, kTextAlignment.center)
+        gfx.drawTextAligned("(or back to download). That links this", 200, 118, kTextAlignment.center)
+        gfx.drawTextAligned("Playdate with " .. BACKEND_HOST .. ".", 200, 136, kTextAlignment.center)
+        gfx.drawTextAligned("(B) close", 200, 200, kTextAlignment.center)
+        return
+    end
 
     local qr = SyncService:getQrImage(st.uid)
     if qr then
         local qrW, qrH = qr:getSize()
-        qr:draw((400 - qrW) // 2, 24)
+        qr:draw((400 - qrW) // 2, 12)
     else
-        gfx.setColor(gfx.kColorBlack)
-        gfx.drawTextAligned("Generating QR code...", 200, 90, kTextAlignment.center)
+        gfx.drawTextAligned("Generating QR code...", 200, 70, kTextAlignment.center)
     end
 
-    gfx.setColor(gfx.kColorBlack)
-    gfx.drawTextAligned("Uploaded! PIN: " .. st.pin, 200, 190, kTextAlignment.center)
-    gfx.drawTextAligned("Scan to view on " .. BACKEND_HOST, 200, 208, kTextAlignment.center)
-    gfx.drawTextAligned("(B) close", 200, 224, kTextAlignment.center)
+    local headline = (resultModalKind == "code") and "Sync code - PIN: " or "Uploaded! PIN: "
+    gfx.drawTextAligned(headline .. st.pin, 200, 150, kTextAlignment.center)
+    gfx.drawTextAligned("ID: " .. st.uid, 200, 168, kTextAlignment.center)
+    gfx.drawTextAligned("Scan or open hans-dither.de", 200, 186, kTextAlignment.center)
+    gfx.drawTextAligned("(B) close", 200, 214, kTextAlignment.center)
 end
 
--- ── Sync-Einstieg (von SelectionRoom bei Crank-Schwelle aufgerufen) ──────
+-- ── Job-Runner (Spec 014: Hintergrund + Queue) ────────────────────────────
 
--- Gemeinsames Gerüst für alle RoomOperation-Vorgänge (Haupt-Kette UND die
--- Dev-Testtrigger weiter unten) — vermeidet doppelten RoomOperation/operation-
--- Boilerplate.
-local function runOperation(title, phaseText, coroutineFn, onDone)
-    local op = RoomOperation.new(overlay)
+local function startJob(job)
+    local op = RoomOperation.new(silentOverlay)
     operation = op
-    op:start(title, phaseText, coroutineFn, function(result)
+    jobLabel, jobKey = job.label, job.key
+    op:start(job.label, job.phase, job.factory, function(result)
         operation = nil
-        onDone(result)
+        jobLabel, jobKey = nil, nil
+        job.onDone(result)
     end)
 end
 
+startNextJob = function()
+    if operation == nil and #jobQueue > 0 then
+        startJob(table.remove(jobQueue, 1))
+    end
+end
+
+-- true, wenn ein Job mit dieser Kennung laeuft oder wartet
+local function hasJob(key)
+    if key == nil then return false end
+    if jobKey == key then return true end
+    for _, job in ipairs(jobQueue) do
+        if job.key == key then return true end
+    end
+    return false
+end
+
+-- Gemeinsames Gerüst für alle Vorgänge (Upload, Liste, Download, Dev-
+-- Trigger). Laeuft sofort, wenn nichts laeuft; sonst hinten in die Queue.
+-- label = Text der Statuszeile, key = Duplikat-Kennung (optional).
+local function runOperation(label, phaseText, coroutineFn, onDone, key)
+    local job = { label = label, phase = phaseText, factory = coroutineFn, onDone = onDone, key = key }
+    if operation == nil then
+        startJob(job)
+    else
+        jobQueue[#jobQueue + 1] = job
+    end
+end
+
+-- Spec 014: nach jedem Sync einen Abgleich anstossen (definiert im
+-- Download-Abschnitt, weil er currentCredentials braucht)
+local requestRefreshAfterSync
+
 -- Pairing+Login+Upload-Kette (T020): läuft immer als EIN Vorgang, ohne auf
 -- eine externe Website-Bestätigung zu warten (siehe Kommentar am
--- Dateianfang) — der Nutzer cranked einmal, das Bild landet am Ende beim
--- Backend, ohne zweite Geste oder Wartezeit.
-local function startUpload(imageId)
+-- Dateianfang). Spec 014: im Hintergrund; der Code-Screen erscheint nur
+-- noch, wenn DIESER Upload das Geraet erstmals verknuepft hat und der
+-- Auswahlscreen aktiv ist — sonst ein kurzer Hinweis.
+local function startUpload(imageId, snapshot, wasLinked)
     local chainStartMs = playdate.getCurrentTimeMilliseconds()
-    runOperation("Sync", "Logging in...", function()
+    runOperation("uploading " .. imageId, "Logging in...", function()
         return coroutine.create(function()
-            return uploadWithRetry(imageId)
+            return uploadWithRetry(imageId, snapshot)
         end)
     end, function(result)
         local elapsedMs = playdate.getCurrentTimeMilliseconds() - chainStartMs
@@ -710,7 +863,13 @@ local function startUpload(imageId)
                 local entry = SyncService:findLocalEntry(imageId)
                 SyncService:recordSync(imageId, result.hash, entry and entry.lastEdited or nil)
             end
-            resultModalActive = true
+            if not wasLinked and SyncService.isSelectionActive() and not SyncService:isModal() then
+                resultModalKind = "upload"
+                resultModalActive = true
+            else
+                showStatus("Uploaded: " .. imageId)
+            end
+            requestRefreshAfterSync()
         elseif result.reason == "locked" then
             showStatus("Too many attempts - wait 5 min", 5000)
         elseif result.reason == "uid_taken" then
@@ -730,14 +889,16 @@ local function startUpload(imageId)
         else
             showStatus("Upload failed")
         end
-    end)
+    end, "upload:" .. imageId)
 end
 
 -- Haupt-Einstiegspunkt: von SelectionRoom bei erreichter Crank-Schwelle
--- (≥720°) für das aktuell selektierte Bild aufgerufen.
+-- (≥720°) für das aktuell selektierte Bild aufgerufen. Spec 014: laeuft
+-- im Hintergrund; ist schon ein Job aktiv, wird der Upload eingereiht.
 function SyncService:startSync(imageId)
-    if SyncService:isBusy() then
-        logSync("startSync: ignored, chain already running")
+    if hasJob("upload:" .. tostring(imageId)) then
+        logSync("startSync: ignored, upload of %s already queued", tostring(imageId))
+        showStatus("Already uploading " .. tostring(imageId))
         return
     end
 
@@ -755,8 +916,17 @@ function SyncService:startSync(imageId)
     -- Netzwerk-Roundtrip anstoßen, siehe Kommentar bei getQrImage.
     SyncService:getQrImage(uid)
 
-    startUpload(imageId)
+    -- Spec 014: Dateien JETZT lesen (Auswahlscreen aktiv, kein Editor-Save
+    -- kann dazwischenkommen), nicht erst nach dem Login — der Nutzer darf
+    -- waehrenddessen weiterarbeiten und dasselbe Bild schon wieder speichern.
+    local snapshot = {
+        pdi = SyncService:readFileBytes("saves/" .. imageId .. "/sheet"),
+        json = SyncService:readFileBytes("saves/" .. imageId .. "/frames.json"),
+    }
+
+    startUpload(imageId, snapshot, SyncService:isLinked())
 end
+
 
 -- ══ Spec 012: Download (Kurbel rueckwaerts) ═══════════════════════════════
 --
@@ -853,6 +1023,7 @@ function SyncService:recordSync(id, hash, lastEdited)
     st.images = st.images or {}
     st.images[id] = { hash = hash, lastEdited = lastEdited }
     SyncService:saveState(st)
+    bumpStateVersion()  -- Spec 014: Kennzeichnung im Auswahlscreen aktualisieren
 end
 
 -- Ungesicherte Aenderungen = lokal vorhanden UND (nie synchronisiert ODER seit
@@ -882,7 +1053,9 @@ function SyncService:resolveTarget(remote)
     if not SyncService:findLocalEntry(baseId) then
         return { id = baseId, name = name, asCopy = false }
     end
-    if not SyncService:hasUnsyncedChanges(baseId) then
+    -- Spec 014: im Editor offenes Bild nie unter dem Nutzer ersetzen
+    -- (Download laeuft im Hintergrund weiter, auch waehrend der Arbeit)
+    if not SyncService:hasUnsyncedChanges(baseId) and not SyncService.isImageOpen(baseId) then
         return { id = baseId, name = name, asCopy = false }
     end
     local copyName = name .. "-copy"
@@ -1073,56 +1246,200 @@ local function showDownloadError(reason)
     end
 end
 
--- Einstieg: von SelectionRoom bei -720 Grad aufgerufen (Kurbel rueckwaerts)
+-- Login + GET /sync/images als Coroutine-Rumpf (Kurbel-Download UND
+-- Hintergrund-Abgleich teilen ihn)
+local function loginAndFetchList(uid, pin)
+    local auth = ensurePairedAndLoggedIn(uid, pin)
+    if not auth.ok then
+        return { ok = false, reason = auth.reason }
+    end
+    markPaired()
+    local list = fetchRemoteList(auth.sessionToken)
+    if not list.ok then
+        return list
+    end
+    return { ok = true, token = auth.sessionToken, images = list.images }
+end
+
+local function storeRemoteList(images)
+    remoteList = images
+    bumpStateVersion()
+end
+
+-- Picker nur oeffnen, wenn der Nutzer ihn noch sehen kann (Auswahlscreen
+-- aktiv, kein anderes Modal); sonst ein Hinweis (Spec 014 FR-016).
+local function offerCandidates(candidates, token)
+    if #candidates == 0 then
+        showStatus("Everything up to date", 3000)
+        return
+    end
+    if SyncService.isSelectionActive() and not SyncService:isModal() then
+        downloadPicker = { items = candidates, selected = 1, top = 1, token = token }
+    else
+        showStatus(#candidates .. " new on server - crank back", 4000)
+    end
+end
+
+-- Einstieg: von SelectionRoom bei -720 Grad aufgerufen (Kurbel rueckwaerts).
+-- Spec 014: Login + Liste laufen im Hintergrund; die Liste (Picker) oeffnet
+-- sich, sobald sie da ist. Laeuft schon ein Job, wird eingereiht.
 function SyncService:startDownload()
-    if SyncService:isBusy() or SyncService:isModal() then
-        logSync("startDownload: ignored, busy/modal")
+    if SyncService:isModal() then
+        logSync("startDownload: ignored, modal")
+        return
+    end
+    if hasJob("list") then
+        -- laufender Abgleich liefert die Liste gleich: dann als Picker zeigen
+        pickerWanted = true
         return
     end
     local uid, pin = currentCredentials()
     logSync("startDownload: uid=%s", uid)
-    runOperation("Download", "Logging in...", function()
+    runOperation("loading server list", "Logging in...", function()
         return coroutine.create(function()
-            local auth = ensurePairedAndLoggedIn(uid, pin)
-            if not auth.ok then
-                return { ok = false, reason = auth.reason }
-            end
-            markPaired()
-            local list = fetchRemoteList(auth.sessionToken)
-            if not list.ok then
-                return list
-            end
-            return { ok = true, token = auth.sessionToken, candidates = SyncService:classifyRemote(list.images) }
+            return loginAndFetchList(uid, pin)
         end)
     end, function(result)
+        pickerWanted = false
         if not result.ok then
             logSync("download: list failed (%s)", tostring(result.reason))
             showDownloadError(result.reason)
             return
         end
-        if #result.candidates == 0 then
-            showStatus("Everything up to date", 3000)
-            return
-        end
-        downloadPicker = { items = result.candidates, selected = 1, top = 1, token = result.token }
-    end)
+        lastRefreshMs = playdate.getCurrentTimeMilliseconds()
+        storeRemoteList(result.images)
+        offerCandidates(SyncService:classifyRemote(result.images), result.token)
+    end, "list")
 end
 
--- A in der Liste: markierten Eintrag laden (FR-007)
-function SyncService:downloadSelected()
-    if not downloadPicker or SyncService:isBusy() then return end
-    local candidate = downloadPicker.items[downloadPicker.selected]
-    local token = downloadPicker.token
-    downloadPicker = nil
-    if not candidate then return end
-    local remote = candidate.remote
-    logSync("download: selected %s (%s)", tostring(remote.id), candidate.status)
+-- ── Hintergrund-Abgleich (Spec 014 FR-013) ────────────────────────────────
 
-    runOperation("Download", "Downloading...", function()
+-- Laedt die Server-Liste still im Hintergrund (nur verknuepft). force=false
+-- beachtet REFRESH_MIN_INTERVAL_MS (Betreten des Auswahlscreens), force=true
+-- nicht (nach jedem Sync). Netzwerkfehler bleiben still (offline beim Start
+-- ist normal); die zuletzt geladene Liste bleibt dann stehen.
+function SyncService:refreshRemote(force)
+    if not SyncService.AUTO_REFRESH or not SyncService:isLinked() then
+        return false
+    end
+    if hasJob("list") then
+        return false
+    end
+    local now = playdate.getCurrentTimeMilliseconds()
+    if not force and lastRefreshMs and now - lastRefreshMs < SyncService.REFRESH_MIN_INTERVAL_MS then
+        return false
+    end
+    lastRefreshMs = now
+    local uid, pin = currentCredentials()
+    runOperation("checking server", "Logging in...", function()
         return coroutine.create(function()
-            local files = fetchProjectFiles(token, remote.id)
-            if not files.ok and files.reason == "token_expired" then
-                -- Liste stand lange offen: genau ein Re-Login (wie Upload T022)
+            return loginAndFetchList(uid, pin)
+        end)
+    end, function(result)
+        if not result.ok then
+            logSync("refresh: failed (%s)", tostring(result.reason))
+            if result.reason ~= "network" then
+                showDownloadError(result.reason)
+            end
+            pickerWanted = false
+            return
+        end
+        storeRemoteList(result.images)
+        if pickerWanted then
+            pickerWanted = false
+            offerCandidates(SyncService:classifyRemote(result.images), result.token)
+        end
+    end, "list")
+    return true
+end
+
+requestRefreshAfterSync = function()
+    SyncService:refreshRemote(true)
+end
+
+-- Nur fuer Tests/Reset: Server-Liste und Drossel vergessen
+function SyncService:clearRemoteCache()
+    remoteList = nil
+    lastRefreshMs = nil
+    pickerWanted = false
+    bumpStateVersion()
+end
+
+-- Server-Projekte ohne lokales Gegenstueck (Spec 014 FR-014), in
+-- Server-Reihenfolge. Leer, solange nicht verknuepft oder keine Liste da.
+function SyncService:getRemoteOnlyProjects()
+    local result = {}
+    if not remoteList or not SyncService:isLinked() then
+        return result
+    end
+    local seen = {}
+    for _, remote in ipairs(remoteList) do
+        if type(remote) == "table" and type(remote.id) == "string" and type(remote.hash) == "string" then
+            local baseId = remoteBaseId(remote)
+            if not seen[baseId] and not SyncService:findLocalEntry(baseId) then
+                seen[baseId] = true
+                result[#result + 1] = {
+                    id = baseId,
+                    name = (type(remote.name) == "string" and remote.name ~= "") and remote.name or baseId,
+                    remote = remote,
+                }
+            end
+        end
+    end
+    return result
+end
+
+-- Spec 014 FR-015: Kennzeichnung eines lokalen Bildes im Auswahlscreen.
+--   nil          nicht verknuepft (keine Kennzeichnung)
+--   "synced"     lokal == Server
+--   "localOnly"  noch nie hochgeladen (bzw. auf dem Server nicht mehr da)
+--   "changed"    seit dem letzten Sync lokal gespeichert
+--   "serverNewer" Server-Stand weicht vom letzten Sync ab (Download bietet ihn an)
+function SyncService:localSyncStatus(id, lastEdited)
+    if not SyncService:isLinked() then
+        return nil
+    end
+    local record = SyncService:getSyncRecords()[id]
+    local remote = nil
+    if remoteList then
+        for _, r in ipairs(remoteList) do
+            if type(r) == "table" and type(r.hash) == "string" and remoteBaseId(r) == id then
+                remote = r
+                break
+            end
+        end
+    end
+    if record == nil and remote == nil then
+        return "localOnly"
+    end
+    if remoteList and remote == nil then
+        return "localOnly"
+    end
+    if remote and (record == nil or record.hash ~= remote.hash) then
+        return "serverNewer"
+    end
+    if record and record.lastEdited ~= lastEdited then
+        return "changed"
+    end
+    return "synced"
+end
+
+-- Download eines Server-Projekts als Hintergrund-Job (Picker-Auswahl und
+-- A auf einem ausgegrauten Server-Eintrag). token darf nil sein (-> Login).
+local function startProjectDownload(remote, token, label)
+    local key = "download:" .. tostring(remote.id)
+    if hasJob(key) then
+        showStatus("Already downloading " .. label)
+        return
+    end
+    runOperation("downloading " .. label, "Downloading...", function()
+        return coroutine.create(function()
+            local files
+            if token then
+                files = fetchProjectFiles(token, remote.id)
+            end
+            if not files or (not files.ok and files.reason == "token_expired") then
+                -- kein/abgelaufenes Token: genau ein (Re-)Login (wie Upload T022)
                 local uid, pin = currentCredentials()
                 local auth = ensurePairedAndLoggedIn(uid, pin)
                 if not auth.ok then
@@ -1137,13 +1454,33 @@ function SyncService:downloadSelected()
         end)
     end, function(result)
         if result.ok then
-            downloadResult = { id = result.id, name = result.name, asCopy = result.asCopy }
+            -- Spec 014: kein Ergebnis-Screen mehr, nur ein Hinweis
+            showStatus((result.asCopy and "Downloaded as copy: " or "Downloaded: ") .. result.name, 4000)
             libraryChangedId = result.id
+            requestRefreshAfterSync()
         else
             logSync("download: failed (%s)", tostring(result.reason))
             showDownloadError(result.reason)
         end
-    end)
+    end, key)
+end
+
+-- A in der Liste: markierten Eintrag laden (FR-007); Liste schliesst sofort
+function SyncService:downloadSelected()
+    if not downloadPicker then return end
+    local candidate = downloadPicker.items[downloadPicker.selected]
+    local token = downloadPicker.token
+    downloadPicker = nil
+    if not candidate then return end
+    logSync("download: selected %s (%s)", tostring(candidate.remote.id), candidate.status)
+    startProjectDownload(candidate.remote, token, candidate.label)
+end
+
+-- Spec 014 FR-014: A auf einem ausgegrauten Server-Eintrag
+function SyncService:downloadRemoteProject(project)
+    if not project or not project.remote then return end
+    logSync("download: remote entry %s", tostring(project.remote.id))
+    startProjectDownload(project.remote, nil, project.name or project.id)
 end
 
 -- ── Modale Zustaende + Eingabe (G-03/G-04) ────────────────────────────────
@@ -1152,13 +1489,10 @@ function SyncService:isPickerOpen()
     return downloadPicker ~= nil
 end
 
-function SyncService:isShowingDownloadResult()
-    return downloadResult ~= nil
-end
-
--- Alles, was die Eingabe des SelectionRoom an SyncService bindet
+-- Alles, was die Eingabe des SelectionRoom an SyncService bindet. Spec 014:
+-- laufende Jobs zaehlen NICHT mehr dazu (Hintergrund).
 function SyncService:isModal()
-    return downloadPicker ~= nil or downloadResult ~= nil or resultModalActive
+    return downloadPicker ~= nil or resultModalActive
 end
 
 -- Einmalig: ID eines frisch geladenen Bildes (SelectionRoom laedt neu + selektiert)
@@ -1170,12 +1504,6 @@ end
 
 -- Tasten waehrend modaler Sync-Zustaende. Rueckgabe true = verbraucht.
 function SyncService:handleButton(button)
-    if downloadResult then
-        if button == "B" or button == "A" then
-            downloadResult = nil
-        end
-        return true
-    end
     if downloadPicker then
         local p = downloadPicker
         if button == "up" then
@@ -1239,20 +1567,6 @@ function SyncService:drawDownloadPicker()
     end
 end
 
-function SyncService:drawDownloadResult()
-    local r = downloadResult
-    gfx.setColor(gfx.kColorWhite)
-    gfx.fillRect(0, 0, 400, 240)
-    gfx.setColor(gfx.kColorBlack)
-    -- Pfeil runter als Erkennungszeichen (wie Gesten-Anzeige)
-    gfx.fillRect(197, 50, 6, 26)
-    gfx.fillTriangle(200, 90, 188, 74, 212, 74)
-    gfx.drawTextAligned("*Downloaded:* " .. r.name, 200, 112, kTextAlignment.center)
-    if r.asCopy then
-        gfx.drawTextAligned("saved as copy (local changes kept)", 200, 136, kTextAlignment.center)
-    end
-    gfx.drawTextAligned("(B) close", 200, 210, kTextAlignment.center)
-end
 
 -- ── Dev-Testtrigger (Nutzer-Feedback: Roundtrip modular im Simulator
 -- abfeuern können) ─────────────────────────────────────────────────────
@@ -1327,8 +1641,9 @@ end
 function SyncService:devDumpState()
     local st = SyncService:getState()
     logSync(
+        -- Spec 014 FR-010: die PIN NIE ins Log, nur ob eine gesetzt ist
         "dev[4]: state uid=%s pin=%s paired=%s pendingUpload=%s",
-        tostring(st.uid), tostring(st.pin), tostring(st.paired == true),
+        tostring(st.uid), st.pin and "set" or "nil", tostring(st.paired == true),
         (st.pendingUpload and st.pendingUpload.imageId) or "nil"
     )
 end
@@ -1365,6 +1680,7 @@ function SyncService:devResetPairing()
         return
     end
     SyncService:saveState({})
+    SyncService:clearRemoteCache()
     logSync("dev[0]: local pairing state cleared - next sync generates a fresh uid/pin")
 end
 
