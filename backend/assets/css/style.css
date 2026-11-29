@@ -276,7 +276,8 @@ input[type="file"] {
 }
 
 .crop-area {
-    max-width: 100%;
+    width: 100%;
+    aspect-ratio: 5 / 3;    /* feste Arbeitsfläche, Rahmen 90 % (Spec 020) */
     max-height: 60vh;
     background: #eee;
 }
@@ -284,6 +285,40 @@ input[type="file"] {
 .crop-area img {
     display: block;
     max-width: 100%;
+    max-height: 100%;
+}
+
+.crop-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    margin: 0.75rem 0 0.25rem;
+}
+
+.crop-controls button {
+    padding: 0.5rem 1rem;
+    background-color: #fff;
+    color: #2980b9;
+    border: 1px solid #3498db;
+    border-radius: 4px;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.crop-controls button:hover {
+    background-color: #eaf4fb;
+}
+
+.crop-controls .fill-choice label {
+    margin-left: 8px;
+    font-weight: normal;
+}
+
+.crop-hint {
+    font-size: 0.9rem;
+    color: #555;
+    margin: 0.25rem 0 0;
 }
 
 .dither-controls {
