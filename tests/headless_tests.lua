@@ -1003,7 +1003,8 @@ SyncService:tick()  -- Login fertig -> Upload-POST (Versuch 2) bis Yield
 simulateHttpResponse(201, json.encode({ status = "success", image_id = "srv-uuid-2" }))
 SyncService:tick()  -- Upload (Versuch 2) erfolgreich
 check(not SyncService:isBusy(), "Nach erfolgreichem Retry ist die Operation beendet")
-check(SyncService:isShowingQrOverlay(), "Erfolgreicher Retry zeigt das Post-Upload-QR-Overlay")
+check(not SyncService:isShowingQrOverlay() and SyncService:getTransientStatusMessage() == "Uploaded: bild1",
+    "Erfolgreicher Retry: Hinweis 'Uploaded: bild1' (schon verknuepft, Spec 014: kein Vollbild)")
 
 section("SyncService: Netzwerkfehler beim Upload setzt pendingUpload")
 SyncService:dismissQrOverlay()
@@ -4636,6 +4637,12 @@ local function drawnContains(fragment)
     return false
 end
 
+-- Editor-Oeffnungen beobachten ('switchedTo' ist im Haupt-Chunk spaeter
+-- neu deklariert und daher hier nicht das von SelectionRoom genutzte)
+local openedInEditor = nil
+local realEditorSetImage = editorMock.setImage
+editorMock.setImage = function(self, id) openedInEditor = id; return realEditorSetImage(self, id) end
+
 local function linkedState(extra)
     local st = { uid = TEST_UID, pin = TEST_PIN, paired = true, crankUsed = true }
     for k, v in pairs(extra or {}) do st[k] = v end
@@ -4712,10 +4719,10 @@ check(drawnContains("Scan or open hans-dither.de") and drawnContains("(B) close"
 check(#mockConnections == connsBeforeCode, "kein Netzwerkzugriff")
 local st = SyncService:getState()
 check(st.uid == TEST_UID and st.pin == TEST_PIN, "UID/PIN unveraendert")
-switchedTo = nil
+openedInEditor = nil
 SelectionRoom:handleAButton()
 SelectionRoom:handleDownButton()
-check(SyncService:isShowingQrOverlay() and switchedTo == nil, "A und D-Pad: wirkungslos, Screen bleibt offen")
+check(SyncService:isShowingQrOverlay() and openedInEditor == nil, "A und D-Pad: wirkungslos, Screen bleibt offen")
 do
     local starts = 0
     local realStartSync = SyncService.startSync
@@ -4788,10 +4795,10 @@ SyncService:startSync("bild1")
 check(SyncService:getTransientStatusMessage() == "Already uploading bild1", "gleicher Upload nicht doppelt")
 SyncService:startDownload()
 check((SyncService:getJobStatusText() or ""):find("(+1)", 1, true) ~= nil, "Download wird eingereiht (+1)")
-switchedTo = nil
+openedInEditor = nil
 SelectionRoom:setSelectedIndex(1)
 SelectionRoom:handleAButton()
-check(switchedTo == editorMock, "A oeffnet den Editor trotz laufendem Upload")
+check(openedInEditor == "bild1", "A oeffnet den Editor trotz laufendem Upload")
 pump(2)
 simulateHttpResponse(200, '{"status":"success","session_token":"tok-15","expires_at":"x"}')
 pump(2)
@@ -4884,9 +4891,9 @@ SelectionRoom:update()
 entries14 = SelectionRoom:getEntries()
 for i, e in ipairs(entries14) do if e.kind == "remote" and e.id == "stern" then remoteIdx = i end end
 SelectionRoom:setSelectedIndex(remoteIdx)
-switchedTo = nil
+openedInEditor = nil
 SelectionRoom:handleAButton()
-check(switchedTo == nil and SyncService:isBusy() and not SyncService:isModal(), "kein Editor, Download-Job laeuft ohne Modal")
+check(openedInEditor == nil and SyncService:isBusy() and not SyncService:isModal(), "kein Editor, Download-Job laeuft ohne Modal")
 pump(1)
 check(lastConn().lastPath == "/login", "ohne Token: zuerst Login")
 simulateHttpResponse(200, '{"status":"success","session_token":"tok-d","expires_at":"x"}')
@@ -4949,6 +4956,7 @@ check(not SyncService:isPickerOpen() and SyncService:getTransientStatusMessage()
 SyncService.isSelectionActive = realActive
 
 -- Aufraeumen
+editorMock.setImage = realEditorSetImage
 rawset(playdate.graphics, "drawTextAligned", nil)
 ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
 SyncService:clearRemoteCache()
