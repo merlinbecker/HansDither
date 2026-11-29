@@ -30,6 +30,16 @@ Bei FTPS muss das Datenbankschema bzw. muessen notwendige Migrationen
 vorab manuell eingespielt werden; das Skript provisioniert die Datenbank
 nur beim SSH-Deployment automatisch.
 
+Wenn das FTP-Startverzeichnis selbst der gepruefte Domain-Webroot ist, das
+Environment-Secret `REMOTE_ROOT` auf `/` und die **Environment-Variable**
+`ALLOW_FTPS_ROOT` auf `true` setzen. Fuer ein lokales FTPS-Deployment
+stattdessen `ALLOW_FTPS_ROOT=true` in `.deploy.env` setzen. Die Freigabe
+gilt nicht fuer SSH. Im FTP-Startverzeichnis werden beim Spiegeln keine
+entfernten Dateien geloescht; bestehende gleichnamige Dateien werden jedoch
+ueberschrieben und veraltete Dateien muessen gegebenenfalls manuell entfernt
+werden. Daher vorab unbedingt sicherstellen, dass das Startverzeichnis der
+richtige Webroot ist.
+
 ## 0. Setup: Variablen und Testdateien
 
 ```bash

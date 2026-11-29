@@ -47,14 +47,16 @@ SFTP_PORT="${SFTP_PORT:-21}"
 DB_PORT="${DB_PORT:-3306}"
 BASE_URL="${BASE_URL:-https://www.hans-dither.de}"
 
-# all-inkl.com: Je nach Hosting kann der SSH-Startordner "/" sein.
-# Deshalb REMOTE_ROOT idealerweise als absoluten Webroot angeben
-# (z. B. /www/htdocs/w0XXXXXX/hans-dither.de).
+FTP_MIRROR_DELETE="--delete"
 if [ "$REMOTE_ROOT" = "/" ] || [ "$REMOTE_ROOT" = "." ]; then
-    echo -e "${RED}❌ FEHLER: REMOTE_ROOT='$REMOTE_ROOT' würde ins Account-HOME (bzw. Root) deployen!${NC}"
-    echo "   Der Login landet im Home-Verzeichnis — der Webroot ist der Unterordner der Domain."
-    echo "   Setze in .deploy.env z. B.: REMOTE_ROOT=hans-dither.de"
-    exit 1
+    if [ "${ALLOW_FTPS_ROOT:-false}" = "true" ] && { [ -z "${SSH_HOST:-}" ] || [ -z "${SSH_USER:-}" ]; }; then
+        FTP_MIRROR_DELETE=""
+        echo -e "${YELLOW}⚠️  FTPS-Startverzeichnis als Webroot freigegeben; entfernte Dateien werden nicht gelöscht.${NC}"
+    else
+        echo -e "${RED}❌ FEHLER: REMOTE_ROOT bezeichnet das Account-HOME bzw. Root.${NC}"
+        echo "   Nur fuer FTPS und einen geprueften Webroot: ALLOW_FTPS_ROOT=true setzen."
+        exit 1
+    fi
 fi
 
 PREPARE_ONLY=false
@@ -348,7 +350,7 @@ set ssl:verify-certificate yes
 set cmd:fail-exit true
 cd $REMOTE_ROOT
 
-mirror --reverse --delete --use-cache --parallel=1 --exclude-glob .deploy.env* --exclude-glob deploy.sh --exclude-glob *.md --exclude-glob .git* --exclude-glob .DS_Store --exclude-glob hansdither_schema.sql --exclude-glob uploads/ . .
+mirror --reverse $FTP_MIRROR_DELETE --use-cache --parallel=1 --exclude-glob .deploy.env* --exclude-glob deploy.sh --exclude-glob *.md --exclude-glob .git* --exclude-glob .DS_Store --exclude-glob hansdither_schema.sql --exclude-glob uploads/ . .
 
 bye
 EOF
