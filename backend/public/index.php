@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/upload_handler.php';
+require_once __DIR__ . '/../includes/sync_api.php';   // Spec 018: SyncApi::emitJson
 
 // Request-Methode und Pfad analysieren
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -207,7 +208,7 @@ function handlePairRequest(): void {
 
     header('Content-Type: application/json');
     http_response_code($result['http_code'] ?? 500);
-    echo json_encode($result);
+    SyncApi::emitJson(json_encode($result));
 }
 
 /**
@@ -309,13 +310,13 @@ function handleLoginRequest(): void {
         }
 
         header('Content-Type: application/json');
-        echo json_encode([
+        SyncApi::emitJson(json_encode([
             'status' => 'success',
             'session_token' => $result['session_token'],
             'expires_at' => $result['expires_at'],
             'uid' => $uid,
             'redirect' => '/images?uid=' . $uid . '&token=' . $result['session_token']
-        ]);
+        ]));
     } else {
         if (isWebFormSubmission()) {
             $code = $result['http_code'] ?? 400;
@@ -326,7 +327,7 @@ function handleLoginRequest(): void {
 
         header('Content-Type: application/json');
         http_response_code($result['http_code'] ?? 400);
-        echo json_encode($result);
+        SyncApi::emitJson(json_encode($result));
     }
 }
 

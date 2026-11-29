@@ -49,12 +49,36 @@ class SyncApi {
         ];
     }
 
+    /**
+     * Spec 018: JSON immer mit Content-Length. Ohne Länge antwortet Apache auf
+     * keep-alive-Anfragen chunked; das Playdate-SDK erkennt das Antwortende
+     * dann erst beim Timeout (specs/018-sync-sichtbar-debug/research.md R1).
+     */
     private static function json(int $status, array $body): array {
+        $encoded = json_encode($body);
         return [
             'status' => $status,
-            'headers' => ['Content-Type' => 'application/json'],
-            'body' => json_encode($body),
+            'headers' => ['Content-Type' => 'application/json', 'Content-Length' => (string)strlen($encoded)],
+            'body' => $encoded,
         ];
+    }
+
+    /**
+     * Spec 018: Content-Length nur senden, wenn PHP die Ausgabe nicht selbst
+     * komprimiert (sonst wäre die Länge falsch). mod_deflate entfernt die
+     * Länge beim Komprimieren selbst.
+     */
+    public static function mayCompress(): bool {
+        $z = ini_get('zlib.output_compression');
+        return $z !== false && $z !== '' && $z !== '0' && strtolower((string)$z) !== 'off';
+    }
+
+    /** Spec 018: JSON-Antwort mit Content-Length ausgeben (Login, Pair, Upload). */
+    public static function emitJson(string $encoded): void {
+        if (!self::mayCompress()) {
+            header('Content-Length: ' . strlen($encoded));
+        }
+        echo $encoded;
     }
 
     /**

@@ -50,6 +50,12 @@ Wi-Fi on as soon as you enter the selection screen. Every request and every
 transfer writes one `SYNC-HTTP` / `SYNC-TIMING` line to the console (no PIN,
 token or full device ID), so timings can be shared.
 
+Since build 47 server-only projects show up again even when the server answers
+with chunked transfer encoding, no request can hang longer than 20 seconds, and
+a failed background check shows a short hint (offline stays quiet). A **debug
+view** with the sync state and the last 20 `SYNC-` lines opens with **A** on
+the *sync code* screen (system menu); it never shows the PIN, token or full ID.
+
 **Tilemap view** (editor → frame view → tilemap: hold B and crank backward
 each time): all tiles of an image as a numbered grid. Mark a tile with **A**
 and move it with the D-pad or crank; every frame and layer is renumbered so

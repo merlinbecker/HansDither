@@ -446,6 +446,13 @@ end
 function SelectionRoom:handleCrank()
     local crankChange = playdate.getCrankChange()
 
+    -- Spec 018 FR-010: Kurbel scrollt die Debug-Ansicht (keine Geste)
+    if SyncService:isDebugViewOpen() then
+        crankAccumDegrees = 0
+        SyncService:crankDebugView(crankChange)
+        return
+    end
+
     local entry = entries[selectedIndex]
     local canAccumulate = entry
         and not confirmingDelete
@@ -782,7 +789,7 @@ end
 
 -- Navigation: Hoch
 function SelectionRoom:handleUpButton()
-    if SyncService:isPickerOpen() then
+    if SyncService:isPickerOpen() or SyncService:isDebugViewOpen() then
         SyncService:handleButton("up")
         needsRedraw = true
         return
@@ -799,7 +806,7 @@ end
 
 -- Navigation: Runter
 function SelectionRoom:handleDownButton()
-    if SyncService:isPickerOpen() then
+    if SyncService:isPickerOpen() or SyncService:isDebugViewOpen() then
         SyncService:handleButton("down")
         needsRedraw = true
         return

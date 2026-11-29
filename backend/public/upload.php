@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/upload_handler.php';
 require_once __DIR__ . '/../includes/validation.php';
+require_once __DIR__ . '/../includes/sync_api.php';   // Spec 018: SyncApi::emitJson
 
 function isWebFormSubmission(): bool {
     return (($_POST['web'] ?? '') === '1');
@@ -89,4 +90,4 @@ if (isWebFormSubmission()) {
 // Response
 header('Content-Type: application/json');
 http_response_code($result['http_code'] ?? 201);
-echo json_encode($result);
+SyncApi::emitJson(json_encode($result));

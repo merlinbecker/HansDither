@@ -378,3 +378,10 @@
 - Entscheidung: `playdate.network.setEnabled(true, cb)` beim Betreten des Auswahlscreens (nur verknuepft, 20 s Drossel, im naechsten `tick()`); je Request `SYNC-HTTP`, je Job `SYNC-TIMING`; UID in Logs nur `..` + letzte 4 Zeichen, PIN/Token nie.
 - Begruendung: AP-Verbindung kann laut SDK ueber 10 s dauern; Gerätezahlen sind Grundlage fuer Spec 017 US2 und muessen weitergegeben werden koennen.
 - Konsequenz: R-52 (Radio bis 30 s an). Details in [ADR-063](adr/ADR-063-WLAN-vorwaermen-und-Messzeilen.md).
+
+## 9.53 AD-064: Antwortende ohne Content-Length, Liste ohne keep-alive, Debug-Ansicht (Spec 018)
+
+- Status: umgesetzt (Spec 018), Gerätetest offen
+- Entscheidung: `GET /sync/images` ohne keep-alive; keep-alive-Antwort ohne `Content-Length` → Verbindung verwerfen, keep-alive bis Neustart aus; Ende zusaetzlich per Abschluss-Chunk, Ruhe + JSON, harte Grenze 20 s; Chunk-Rahmen dekodieren; `json.decode` geschuetzt; Abgleich-Fehler sichtbar (offline still); Debug-Ansicht per A im Code-Screen; Backend setzt `Content-Length`.
+- Begruendung: Apache antwortet bei keep-alive chunked; SDK erkennt das Ende laut Doku nur mit `Content-Length` sicher. Server-Projekte erschienen seit Spec 017 nicht mehr, ohne Hinweis.
+- Konsequenz: R-50 aktualisiert; Backend-Deploy empfohlen, nicht noetig. Details in [ADR-064](adr/ADR-064-Antwortende-ohne-Content-Length-und-Debug-Ansicht.md).
