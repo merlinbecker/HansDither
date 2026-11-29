@@ -42,6 +42,8 @@
 - **Rationale**: Ausgereift, ohne Abhängigkeiten, Touch + Maus, `aspectRatio`, `getCroppedCanvas({width, height})`. Lokal statt CDN, weil die bestehende CSP `script-src 'self'` erzwingt (deploy.sh) und keine Drittanbieter-Requests nötig sind. Version 1.x statt 2.x: 2.x ist ein Web-Components-Neuschrieb mit anderer API; 1.6.2 ist die langjährig stabile Linie. `checkOrientation: false`, weil moderne Browser die EXIF-Orientierung beim `<img>` selbst anwenden (sonst Doppeldrehung).
 - **Alternatives**: Croppie (unmaintained), eigenes Drag/Zoom (mehr Code, schlechtere Touch-Bedienung).
 
+- **Erratum (Spec 019)**: Die Dateien wurden nur lokal abgelegt; die Root-`.gitignore`-Regel `vendor/` schloss `backend/assets/vendor/` aus, sodass sie nie eingecheckt und nie deployt wurden. Behoben in Spec 019 (gleiche Integrität, sha256 je Datei in `backend/assets/vendor/cropperjs-1.6.2/SOURCE.txt`).
+
 ## R7: Download-Endpunkte unter `/sync/` statt Wiederbelebung von `/download/pdi`
 
 - **Decision**: Neue Maschinen-Endpunkte `GET /sync/images`, `/sync/sheet/{id}`, `/sync/frames/{id}` (nur `X-Session-Token`), eigener Front-Controller `public/sync.php`. `/download/pdi` bleibt 410.

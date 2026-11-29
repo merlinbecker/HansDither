@@ -24,7 +24,8 @@
 - Q: `.gitignore`? → A: Ausnahme `!backend/assets/vendor/` direkt nach `vendor/`; die Composer-Regel bleibt für echte Composer-Ordner.
 - Q: deploy.sh? → A: Asset-Ordner in einer Variable `ASSET_DIRS` (inkl. `assets/vendor`), daraus `mkdir`. Neue Vorabprüfung: Jede von `public/` und `includes/` referenzierte `/assets/…`-Datei muss lokal liegen, sonst Abbruch vor dem Upload (schützt wegen `--delete` auch den Server-Stand). Nach dem Upload prüft ein HTTP-Check, dass die Cropper-Dateien mit 200 und passendem `Content-Type` kommen (nur Warnung).
 - Q: MIME? → A: `.htaccess` setzt `AddType text/javascript .js` und `AddType text/css .css` (in `<IfModule mod_mime.c>`).
-- Q: Test? → A: In `backend/tests/run_tests.php` (läuft im CI-Job `php-backend`): alle `src=`/`href=` mit `assets/` in PHP/HTML/JS unter `public/`, `includes/` und `assets/js/` sowie `url()` in CSS unter `assets/` müssen als Datei existieren; jeder referenzierte `assets/<ordner>` steht in `ASSET_DIRS` von deploy.sh, und der Upload schließt ihn nicht aus.
+- Q: Test? → A: In `backend/tests/run_tests.php` (läuft im CI-Job `php-backend`): alle `src=`/`href=` mit `assets/` in PHP/HTML/JS unter `public/`, `includes/` und `assets/js/` sowie `url()` in CSS unter `assets/` müssen als Datei existieren; jeder referenzierte `assets/<ordner>` steht in `ASSET_DIRS` von deploy.sh, und der Upload schließt ihn nicht aus. Zusätzlich: `.github/workflows/deploy-backend.yml` checkt vollständig aus (kein sparse-checkout/filter), ruft `backend/deploy.sh` auf und entfernt/schließt `assets`/`vendor` nicht aus.
+- Q: Wie wird produktiv deployt? → A: Über `deploy-backend.yml` nach Merge auf `main` und Freigabe im Environment `production` (FTPS, `lftp mirror --reverse --delete . .`). Der Workflow bleibt unverändert: Sobald die Dateien im Repo liegen, sind sie im Checkout und werden mitgespiegelt. Der SSH-Pfad (`rsync -az --delete ./`) ist ebenso rekursiv; seine Excludes (`.deploy.env*`, `deploy.sh`, `*.md`, `.git*`, `.DS_Store`, `hansdither_schema.sql`, `uploads/`) treffen `assets/` nicht. `mkdir -p` für `assets/vendor` ist im Checkout nicht nötig (Ordner existiert), bleibt aber über `ASSET_DIRS` als einheitliche Liste.
 - Q: buildNumber? → A: Unverändert (reine Backend-Änderung).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -37,7 +38,7 @@ Als Nutzer öffne ich `/import`, wähle ein Foto und kann den 5:3-Ausschnitt mit
 
 **Acceptance Scenarios**:
 
-1. **Given** ein frischer Klon von `main`, **When** der Nutzer `backend/deploy.sh` ausführt, **Then** liegen die Cropper-Dateien auf dem Server.
+1. **Given** ein gemergter PR, **When** der Nutzer den Lauf „Backend deployment“ im Environment `production` freigibt (oder lokal `backend/deploy.sh` ausführt), **Then** liegen die Cropper-Dateien auf dem Server.
 2. **Given** eine referenzierte Asset-Datei fehlt lokal, **When** deploy.sh läuft, **Then** bricht es vor dem Upload mit Namen der Datei ab.
 
 ### User Story 2 - Regression wird in der CI erkannt (Priority: P1)
@@ -59,7 +60,7 @@ Als Nutzer öffne ich `/import`, wähle ein Foto und kann den 5:3-Ausschnitt mit
 - **FR-002**: `.gitignore` schließt `backend/assets/vendor/` nicht mehr aus.
 - **FR-003**: deploy.sh legt `assets/vendor` an, bricht bei fehlenden referenzierten Assets vor dem Upload ab und prüft die Cropper-URLs nach dem Upload.
 - **FR-004**: Die generierte `.htaccess` setzt die MIME-Typen für `.js` und `.css`.
-- **FR-005**: Ein Test in `backend/tests/run_tests.php` prüft Existenz aller referenzierten Assets und deren Abdeckung durch deploy.sh; er schlägt auf main 97619a8 fehl und läuft mit dem Fix grün.
+- **FR-005**: Ein Test (inkl. Prüfung von `deploy-backend.yml`) in `backend/tests/run_tests.php` prüft Existenz aller referenzierten Assets und deren Abdeckung durch deploy.sh; er schlägt auf main 97619a8 fehl und läuft mit dem Fix grün.
 - **FR-006**: Doku: Erratum in Spec 012, ADR-065, arc42 (Kap. 7, 9, 11), README (Drittanbieter), `backend/TESTING.md`, quickstart.
 
 ## Success Criteria *(mandatory)*

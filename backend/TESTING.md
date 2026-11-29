@@ -478,6 +478,26 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST "$BASE/import" \
 **Erwartung:** Bei 12 vorhandenen Projekten → `403`; Datei > 300 KB → `413`;
 falsche Maße → `400`.
 
+## 12. Spec 019: Statische Assets (Cropper.js auf `/import`)
+
+Nach dem Deploy (Workflow „Backend deployment“ freigegeben bzw. lokal
+`./deploy.sh`):
+
+```bash
+for f in cropper.min.js cropper.min.css; do
+  curl -sI "$BASE/assets/vendor/cropperjs-1.6.2/$f" | grep -iE '^HTTP|^content-type'
+done
+# -> 200 + text/javascript (oder application/javascript) bzw. 200 + text/css
+curl -s "$BASE/assets/vendor/cropperjs-1.6.2/cropper.min.js" | sha256sum
+# -> 6290a3fa581b17ccf4692cf3ec617a74ae65de88d9140c72d492ae9b47707efb
+```
+
+Im Browser `/import` öffnen (über „+ Bild importieren“): Konsole ohne 404 und
+ohne „Refused to execute … MIME type“; nach Fotoauswahl erscheint der
+5:3-Zuschnittrahmen. In der CI prüft `run_tests.php` (Abschnitt „Assets“),
+dass jede referenzierte Datei unter `assets/` im Repo liegt und vom Deploy
+erfasst wird.
+
 | # | Test | Erwartung | OK |
 |---|------|-----------|----|
 | 10 | `/sync/images` mit/ohne Token | 200 mit `hash` / 401 | ☐ |
@@ -486,3 +506,5 @@ falsche Maße → `400`.
 | 10 | v1.1-Upload | 201, PNG korrekt komponiert | ☐ |
 | 11 | Import im Browser | Projekt in der Liste, eindeutige Tiles | ☐ |
 | 11 | Import-Fehlerfälle | 400/401/403/413 | ☐ |
+| 12 | Cropper.js-Dateien | 200, JS/CSS-MIME, sha256 passt | ☐ |
+| 12 | `/import` im Browser | keine Konsolenfehler, Zuschnittrahmen | ☐ |

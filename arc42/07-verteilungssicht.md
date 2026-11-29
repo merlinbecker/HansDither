@@ -43,7 +43,7 @@ Hans Dither besteht aus zwei unabhaengig deploybaren Teilen: dem
 | `images/*` | Bundle-Asset, zur Laufzeit als imagetable/image geladen |
 | `saves/*` | Laufzeitpersistenz im Datastore |
 | `backend/` (index.php, `includes/`, `public/`, `sql/migrations/`) | PHP-Anwendung auf dem Shared Hosting; Schema-Migrationen unter `backend/sql/migrations/` |
-| `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | FTPS- oder SSH-Deployment nach all-inkl.com. Erzeugt Rewrite-Regeln und laedt `assets/vendor/` mit hoch; lokal oder im freigegebenen GitHub-Deployment ausfuehrbar |
+| `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | FTPS- oder SSH-Deployment nach all-inkl.com. Erzeugt Rewrite-Regeln (und MIME fuer `.js`/`.css`), spiegelt `backend/` inkl. `assets/vendor/` und bricht vorher ab, wenn eine referenzierte Asset-Datei fehlt (Spec 019, ADR-065); lokal oder im freigegebenen GitHub-Deployment ausfuehrbar |
 | `backend/assets/vendor/cropperjs-1.6.2/` | Drittbibliothek (MIT), lokal ausgeliefert, weil die CSP `script-src 'self'` erzwingt |
 | `.github/workflows/ci.yml` | CI auf GitHub-Runnern (ubuntu-latest) |
 | `.github/workflows/pdx-build.yml` | `pdc`-Build auf ubuntu-latest; SDK je Lauf von download.panic.com (gepinnt, SHA-256), Artefakt `HansDither-<sha7>.pdx.zip`, bei Tag `v*` Release-Anhang (Spec 016) |

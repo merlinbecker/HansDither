@@ -2,12 +2,15 @@
 
 ## 1. Einspielen
 
-```bash
-git pull            # Stand mit backend/assets/vendor/cropperjs-1.6.2/
-cd backend && ./deploy.sh
-```
+Deployt wird über den Workflow `.github/workflows/deploy-backend.yml`, nicht lokal:
 
-deploy.sh bricht vor dem Upload ab, wenn eine referenzierte Asset-Datei lokal fehlt („Asset fehlt: …“). Nach dem Upload meldet es für beide Cropper-Dateien `HTTP 200` und den `Content-Type`.
+1. PR `019-import-cropper-vendor` nach `main` mergen.
+2. In GitHub → Actions den Lauf **„Backend deployment“** öffnen und im Environment **production** freigeben („Review deployments“ → Approve).
+3. Im Log des Schritts „Backend deployen“ prüfen:
+   - kein `❌ FEHLER: Asset fehlt: …` (sonst bricht der Lauf vor dem Upload ab),
+   - `✅ assets/vendor/cropperjs-1.6.2/cropper.min.js ausgeliefert (200 text/javascript…)` und dasselbe für `cropper.min.css` (`text/css`). Bei Abweichung steht eine Warnung (gelbes Annotation-Symbol) am Lauf.
+
+Lokal geht weiterhin `cd backend && ./deploy.sh` (mit eigener `.deploy.env`).
 
 ## 2. Prüfen per curl
 
