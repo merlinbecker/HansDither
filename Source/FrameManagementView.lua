@@ -6,6 +6,9 @@
 -- Zusatz "Verschieben".
 --
 -- Betreten : EditorRoom "Tile View", B + Kurbel rueckwaerts (unveraendert).
+-- Spec 013: B + Kurbel RUECKWAERTS (ebenfalls erst nach einem B-Release)
+--            oeffnet die naechste Stufe der Kette, die Tilemap-Ansicht
+--            (TilemapView); von dort fuehrt B + Kurbel vorwaerts zurueck.
 -- Verlassen: B + Kurbel VORWAERTS — erst scharf, nachdem B seit dem
 --            Betreten mindestens einmal losgelassen wurde (bReleasedSinceEnter);
 --            so wirft der Kurbel-Nachlauf der Eintrittsgeste einen nicht
@@ -43,6 +46,7 @@ FrameManagementView = {}
 
 local switchRoomFunction
 local editorRoom
+local tilemapView              -- Spec 013, optional
 
 local imageData = nil
 local cursor = 1               -- 1-basiert, Position in der Frame-Sequenz
@@ -57,9 +61,10 @@ local needsRedraw = true
 
 -- ── Abhaengigkeiten ─────────────────────────────────────────────────────────
 
-function FrameManagementView:init(switchRoom, editorRoomReference)
+function FrameManagementView:init(switchRoom, editorRoomReference, tilemapViewReference)
     switchRoomFunction = switchRoom
     editorRoom = editorRoomReference
+    tilemapView = tilemapViewReference
     needsRedraw = true
 end
 
@@ -240,6 +245,13 @@ local function returnToEditor()
     end
 end
 
+-- Spec 013: B + Kurbel rueckwaerts -> Tilemap-Ansicht (gleiches imageData).
+local function openTilemapView()
+    if not (tilemapView and switchRoomFunction and imageData) then return end
+    if tilemapView.setImageData then tilemapView:setImageData(imageData) end
+    switchRoomFunction(tilemapView)
+end
+
 -- ── Rendering ───────────────────────────────────────────────────────────────
 
 function FrameManagementView:drawCell(section, row, column, selected, x, y, w, h)
@@ -282,7 +294,7 @@ end
 local function draw()
     gfx.clear(gfx.kColorWhite)
     gfx.setColor(gfx.kColorBlack)
-    gfx.drawText("Frames  A mark / D-Pad move / menu delete-duplicate / B+crank fwd back", 8, 4)
+    gfx.drawText("Frames  A mark  D-pad move  B+crank fwd: back, rev: tiles", 8, 4)
     if gridview then
         gridview:drawInRect(0, 20, 400, 220)
     end
@@ -331,10 +343,20 @@ function FrameManagementView:update()
         bReleasedSinceEnter = true
         crankAccu = 0
     else
-        crankAccu = math.max(0, crankAccu + ticks)
+        -- Spec 013: vorzeichenbehaftet — vorwaerts = zurueck in die Tile View,
+        -- rueckwaerts = weiter in die Tilemap-Ansicht.
+        crankAccu = crankAccu + ticks
+        if not tilemapView and crankAccu < 0 then crankAccu = 0 end
         if bReleasedSinceEnter and crankAccu >= EXIT_TICK_THRESHOLD then
+            crankAccu = 0
             returnToEditor()
             return
+        elseif bReleasedSinceEnter and crankAccu <= -EXIT_TICK_THRESHOLD and tilemapView then
+            crankAccu = 0
+            openTilemapView()
+            return
+        elseif not bReleasedSinceEnter then
+            crankAccu = 0   -- Nachlauf der Eintrittsgeste nicht ansammeln
         end
     end
 

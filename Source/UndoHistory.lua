@@ -10,6 +10,10 @@
 --                   runOpen }
 --   deleteFrame : { kind="deleteFrame", op="deleteFrame", index,
 --                   frameLayersEntry, framesEntry }
+--   tileOrder   : { kind="tileOrder", op="reorderTiles", swaps = { {a,b}, ... },
+--                   runOpen }   (Spec 013: ein Markier-Vorgang der TilemapView;
+--                   immer anwendbar, keine Frame-Indizes -> remapFrames laesst
+--                   ihn unberuehrt)
 --
 -- entries[1] = AELTESTER, entries[#entries] = JUENGSTER.
 
@@ -128,6 +132,28 @@ function UndoHistory:remapFrames(op)
             end
         end
     end
+end
+
+-- Spec 013 (contracts/tile-order.md UH-01): true, wenn der Snapshot eines
+-- geloeschten Frames (deleteFrame) den Tile-Index idx enthaelt. Ein solches
+-- Tile darf beim Zoom-Commit NICHT in place ueberschrieben werden, sonst saehe
+-- der per Undo wiederhergestellte Frame anders aus. Content-Snapshots brauchen
+-- das nicht (EditorRoom.resolvePrevIndex vergleicht den Bildinhalt).
+function UndoHistory:referencesTile(idx)
+    for _, e in ipairs(self.entries) do
+        if e.kind == "deleteFrame" then
+            local fl = e.frameLayersEntry
+            for _, layer in ipairs((fl and fl.layers) or {}) do
+                for _, v in ipairs(layer.positions or {}) do
+                    if v == idx then return true end
+                end
+            end
+            for _, v in ipairs(e.framesEntry or {}) do
+                if v == idx then return true end
+            end
+        end
+    end
+    return false
 end
 
 -- Coalescing (data-model.md §4): den juengsten Eintrag liefern, wenn er

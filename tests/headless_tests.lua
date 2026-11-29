@@ -1525,6 +1525,7 @@ check(#mockScreenFillCalls > 100, "setNewTile() invalidiert den Hintergrund-Cach
 
 -- ── EditorRoom: Setup-Helfer (Spec 006 US2-US5) ──────────────────────────────
 
+dofile("Source/TileOrder.lua")     -- Spec 013: vor EditorRoom (import ist hier ein No-op)
 dofile("Source/EditorRoom.lua")
 
 local editorSwitchedTo = nil
@@ -1781,7 +1782,7 @@ mockDrawTextCalls = {}
 mockDrawScaledCalls = {}
 EditorRoom:buildPauseMenuImage()
 check(drawTextContains("Tiles: 150"), "Gesamtzahl bleibt trotz Truncation vollstaendig korrekt (FR-013)")
-check(#mockDrawScaledCalls == 120, "Raster zeigt nur die ersten 120 Vorschauen (CR-07)")
+check(#mockDrawScaledCalls == 30, "Raster zeigt nur die ersten 30 Vorschauen (CR-07, Spec 013: 6x5 mit Nummern)")
 
 -- ── EditorRoom: Ebenen-Verdrahtung (Spec 010, Phase 3) ─────────────────────
 --
@@ -2153,11 +2154,13 @@ openPickerWithFullTurn()   -- Tenth Round: Picker erst nach voller Umdrehung
 check(lastPickerLabel() == "Tile 1", "volle Umdrehung oeffnet den Picker (noch keine Auswahl)")
 mockDrawTextCalls = {}
 crankChangeValue = 30; EditorRoom:update(); crankChangeValue = 0   -- referenziert = {1,7,9}; 1 -> 7
-check(lastPickerLabel() == "Tile 7",
-    "Picker erreicht Tile 7 (liegt nur auf der verdeckten Ebene 2, fehlt im Composite-Cache)")
+-- Spec 013: das Label zeigt die Tile-NUMMER (Rang in {1,2,7,9}), nicht den
+-- internen Index: intern 7 = Tile 3, intern 9 = Tile 4.
+check(lastPickerLabel() == "Tile 3",
+    "Picker erreicht intern 7 = Tile 3 (liegt nur auf der verdeckten Ebene 2, fehlt im Composite-Cache)")
 mockDrawTextCalls = {}
 crankChangeValue = 30; EditorRoom:update(); crankChangeValue = 0   -- 7 -> 9
-check(lastPickerLabel() == "Tile 9", "weiter zu Tile 9")
+check(lastPickerLabel() == "Tile 4", "weiter zu intern 9 = Tile 4")
 
 -- Die Pause-/Kontext-Ansicht nutzt seit Spec 010 denselben Scan
 -- (referencedTileIndices) -> die verdeckte Kachel 7 wird jetzt mitgezaehlt
@@ -2211,7 +2214,7 @@ openPickerWithFullTurn()   -- Tenth Round: Picker erst nach voller Umdrehung
 check(lastPickerLabel() == "Tile 1", "volle Umdrehung oeffnet den Picker (Abwahl-Slot 1)")
 mockDrawTextCalls = {}
 crankChangeValue = 30; EditorRoom:update(); crankChangeValue = 0   -- Abwahl(1) -> 5
-check(lastPickerLabel() == "Tile 5", "Picker: von der Abwahl vorwaerts auf Tile 5")
+check(lastPickerLabel() == "Tile 3", "Picker: von der Abwahl vorwaerts auf intern 5 = Tile 3 (Spec 013: Nummer = Rang in {1,2,5})")
 mockDrawTextCalls = {}
 crankChangeValue = 30; EditorRoom:update(); crankChangeValue = 0   -- 5 -> Wrap -> Abwahl(1)
 check(lastPickerLabel() == "Tile 1", "Picker: Wrap zurueck auf den Abwahl-Slot (nicht haengengeblieben)")
@@ -4297,6 +4300,287 @@ SelectionRoom.reloadEntries = realReload
 ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
 SyncService:saveState({})
 crankChangeValue = 0
+
+-- ══════════════════════════════════════════════════════════════════════════════
+--  Spec 013: Tilemap-Ansicht, Nummerierung, Umordnen
+-- ══════════════════════════════════════════════════════════════════════════════
+
+dofile("Source/TilemapView.lua")
+
+-- Eigener Funktions-Scope: der Haupt-Chunk ist nahe an Luas Limit von 200
+-- lokalen Variablen; aeussere Helfer werden als Upvalues genutzt.
+;(function()
+
+-- Unterscheidbares Mock-Tile (eigener Pixel -> eigener Hash) mit tag.
+local function distinctTile(tag)
+    local img = newMockImage(16, 16, "white")
+    img.pixels[(tag % 16) .. "," .. (tag // 16)] = true
+    img.tag = tag
+    return img
+end
+
+-- Bild je (Frame, Ebene, Zelle) — false fuer "absent".
+local function cellImages(d)
+    local out = {}
+    for f, entry in ipairs(d.frameLayers) do
+        for l, layer in ipairs(entry.layers) do
+            for i, p in ipairs(layer.positions) do
+                out[#out + 1] = (p ~= 0) and d.imagetable:getImage(p) or false
+            end
+        end
+    end
+    return out
+end
+local function sameCellImages(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do if a[i] ~= b[i] then return false end end
+    return true
+end
+
+-- Distinkte Bilder fuer 3..n, hashIndex neu aufbauen (Mock-Sheet liefert sonst
+-- lauter identische Slices).
+local function distinctify(d, n)
+    for i = 3, n do d.imagetable:setImage(i, distinctTile(i)) end
+    d.hashIndex = {}
+    for i = 1, n do d.hashIndex[ImageStoreCodec.hashTile(d.imagetable:getImage(i))] = i end
+end
+
+section("Spec 013: TileOrder — kanonische Reihe, Nummern, swapRaw (TO-01..TO-03)")
+do
+    local it = buildTaggedImagetable(9)
+    local e = LayerModel.newFrameLayersFromFlat(pos375(1, { [1] = 7, [2] = 4 }))
+    e.layers[2].positions[5] = 9            -- nur auf einer oberen Ebene
+    local d = { imagetable = it, frameLayers = { e }, frames = { LayerModel.compositeToFlat(e) },
+                hashIndex = { h4 = 4, h7 = 7, h3 = 3 } }
+    local list = TileOrder.canonicalList(d)
+    check(table.concat(list, ",") == "1,2,4,7,9",
+        "Reihe = {1,2} + verwendete Tiles (inkl. oberer Ebene), ohne absent/unbenutzte: " .. table.concat(list, ","))
+    local num = TileOrder.numberMap(list)
+    check(num[1] == 1 and num[2] == 2 and num[4] == 3 and num[7] == 4 and num[9] == 5,
+        "Nummer = Rang in der Reihe (intern 7 -> Tile 4)")
+
+    local before = cellImages(d)
+    local img4, img7 = it:getImage(4), it:getImage(7)
+    check(TileOrder.swapRaw(d, 4, 7) == true, "swapRaw(4,7) tauscht")
+    check(it:getImage(4) == img7 and it:getImage(7) == img4, "Bilder in der Imagetable getauscht")
+    check(e.layers[1].positions[1] == 4 and e.layers[1].positions[2] == 7, "Ebenen-Positionen umnummeriert")
+    check(d.frames[1][1] == 4 and d.frames[1][2] == 7, "Composite-Cache umnummeriert")
+    check(d.hashIndex.h4 == 7 and d.hashIndex.h7 == 4 and d.hashIndex.h3 == 3, "hashIndex-Werte getauscht, andere unberuehrt")
+    check(sameCellImages(before, cellImages(d)), "jede Zelle zeigt nach dem Tausch dasselbe Bild (SC-001)")
+    check(TileOrder.swapRaw(d, 4, 4) == false and TileOrder.swapRaw(d, 4, 99) == false,
+        "swapRaw: a == b oder ungueltiger Index -> No-op")
+end
+
+section("Spec 013: Frame-Verwaltung -> Tilemap-Ansicht (B + Kurbel rueckwaerts, armiert) und zurueck (FR-001)")
+loadEditorV11("s013", {
+    { frameIndex = 0, duration = 100, layers = {
+        { layerIndex = 0, name = "Background", positions = pos375(1, { [1] = 3, [2] = 4, [3] = 5, [4] = 6, [5] = 7, [6] = 8 }), visible = true },
+        { layerIndex = 1, name = "Character",  positions = pos375(0, { [20] = 6 }), visible = true },
+    } },
+    { frameIndex = 1, duration = 100, layers = {
+        { layerIndex = 0, name = "Background", positions = pos375(1, { [10] = 5 }), visible = true },
+    } },
+}, 8)
+local s13 = EditorRoom:getImageData()
+distinctify(s13, 8)
+s13.activeLayer = 1
+EditorRoom:clearUndoHistory()
+UndoPrompt.reset()
+local s13Switched = nil
+FrameManagementView:init(function(r) s13Switched = r end, EditorRoom, TilemapView)
+TilemapView:init(function(r) s13Switched = r end, FrameManagementView, EditorRoom)
+FrameManagementView:setImageData(s13, 1)
+for b in pairs(heldButtons) do heldButtons[b] = nil end
+crankTicksValue = 0; crankChangeValue = 0
+heldButtons[playdate.kButtonB] = true
+FrameManagementView:entered()
+crankTicksValue = -4
+FrameManagementView:update()
+check(s13Switched == nil, "Nachlauf der Eintrittsgeste (B nie losgelassen) oeffnet die Tilemap-Ansicht NICHT")
+crankTicksValue = 0
+heldButtons[playdate.kButtonB] = false
+FrameManagementView:update()
+heldButtons[playdate.kButtonB] = true
+crankTicksValue = -4
+FrameManagementView:update()
+check(s13Switched == TilemapView, "B + Kurbel rueckwaerts (armiert) -> switchRoom(TilemapView)")
+crankTicksValue = 0
+
+mockMenuItemLabels = { "delete frame", "duplicate frame" }
+TilemapView:entered()                       -- B noch gehalten (Eintrittsgeste)
+check(#mockMenuItemLabels == 0, "TilemapView entfernt die Menueeintraege der Frame-Verwaltung (FR-013)")
+check(TilemapView:getState().count == 8, "Tilemap-Reihe hat 8 Tiles (1, 2 + 3..8)")
+
+mockDrawTextCalls = {}
+s13Switched = nil
+crankTicksValue = 4
+TilemapView:update()
+check(s13Switched == nil, "B + Kurbel vorwaerts ohne vorherigen B-Release fuehrt NICHT heraus")
+crankTicksValue = 0
+local headerOk = false
+for _, c in ipairs(mockDrawTextCalls) do
+    if type(c.text) == "string" and c.text:match("^Tilemap 8") then headerOk = true end
+end
+check(headerOk, "Kopfzeile nennt die Tile-Anzahl ('Tilemap 8 ...')")
+mockDrawTextCalls = {}
+mockDrawScaledCalls = {}
+TilemapView:drawCell(1, 1, 3, false, 0, 0, 50, 54)
+check(drawTextContains("3") and #mockDrawScaledCalls == 1 and mockDrawScaledCalls[1].scale == 2,
+    "Zelle zeigt das Tile doppelt vergroessert mit seiner Nummer (FR-002)")
+heldButtons[playdate.kButtonB] = false
+TilemapView:update()                        -- B-Release -> armiert
+
+section("Spec 013: Umordnen in der Tilemap-Ansicht — Basistiles fest, Verschieben, Bild unveraendert (US2)")
+do
+    local th = TilemapView:inputHandler()
+    local before = cellImages(s13)
+    th.AButtonDown()                         -- Cursor auf Tile 1
+    check(TilemapView:getState().marked == nil and TilemapView:getState().hint == "Tile 1 + 2 are fixed",
+        "A auf Tile 1 markiert nicht, zeigt Hinweis (FR-005)")
+    for _ = 1, 4 do th.rightButtonDown() end -- Cursor -> Tile 5
+    th.AButtonDown()
+    check(TilemapView:getState().marked == 5, "A auf Tile 5 markiert")
+    th.leftButtonDown()
+    check(s13.imagetable:getImage(4).tag == 5 and s13.imagetable:getImage(5).tag == 4,
+        "Links: Tile 5 steht jetzt auf 4, bisheriges Tile 4 auf 5")
+    check(s13.frameLayers[2].layers[1].positions[10] == 4, "Frame 2 (andere Frames) umnummeriert")
+    check(s13.frameLayers[1].layers[2].positions[20] == 6, "obere Ebene mit unbeteiligtem Tile unveraendert")
+    th.leftButtonDown(); th.leftButtonDown()
+    check(TilemapView:getState().marked == 3 and s13.imagetable:getImage(3).tag == 5,
+        "Links bis Position 3, dann geklemmt (1/2 fest, FR-006)")
+    check(s13.imagetable:getImage(1) ~= nil and s13.imagetable:getImage(1).tag == nil,
+        "Tile 1 nicht angetastet (SC-005)")
+    th.downButtonDown()                      -- +8 Schritte, stoppt am Ende (8)
+    check(TilemapView:getState().marked == 8, "Runter: Tile wandert bis ans Ende (geklemmt)")
+    local tags = {}
+    for i = 3, 8 do tags[#tags + 1] = s13.imagetable:getImage(i).tag end
+    check(table.concat(tags, ",") == "3,4,6,7,8,5", "Einfuege-Semantik: Reihenfolge 3,4,6,7,8,5 (" .. table.concat(tags, ",") .. ")")
+    crankChangeValue = -30
+    TilemapView:update()
+    crankChangeValue = 0
+    check(TilemapView:getState().marked == 7 and s13.imagetable:getImage(7).tag == 5,
+        "Kurbel -30 Grad verschiebt das markierte Tile um eine Position")
+    check(sameCellImages(before, cellImages(s13)), "alle Frames + Ebenen zeigen pixelgleich dasselbe Bild (SC-001)")
+    th.AButtonDown()                         -- Markierung aufheben -> Run zu
+    check(TilemapView:getState().marked == nil, "A hebt die Markierung auf")
+
+    -- Undo (US5): ein Markier-Vorgang = ein Eintrag
+    EditorRoom:undoRequest()
+    check(UndoPrompt.currentLabel() == "Undo Tile-Umordnung?", "Undo-Dialog zeigt 'Undo Tile-Umordnung?' (FR-012)")
+    UndoPrompt.handleA()
+    local tags2 = {}
+    for i = 3, 8 do tags2[#tags2 + 1] = s13.imagetable:getImage(i).tag end
+    check(table.concat(tags2, ",") == "3,4,5,6,7,8", "Undo stellt die Reihenfolge vor dem Markier-Vorgang wieder her")
+    check(sameCellImages(before, cellImages(s13)), "nach Undo zeigt jede Zelle weiterhin dasselbe Bild")
+    check(EditorRoom:undoLast() == "empty", "genau EIN Eintrag fuer den ganzen Markier-Vorgang")
+
+    th.AButtonDown(); th.AButtonDown()       -- markieren + aufheben ohne Bewegung
+    check(not EditorRoom:hasUndo(), "Markieren ohne Bewegung erzeugt keinen Undo-Eintrag")
+
+    -- Rueckweg: B + Kurbel vorwaerts (armiert)
+    s13Switched = nil
+    heldButtons[playdate.kButtonB] = true
+    crankTicksValue = 4
+    TilemapView:update()
+    check(s13Switched == FrameManagementView, "B + Kurbel vorwaerts -> zurueck in die Frame-Verwaltung")
+    crankTicksValue = 0
+    heldButtons[playdate.kButtonB] = false
+end
+
+section("Spec 013: Nummern ueberall gleich + Speichern erhaelt die Reihenfolge (US3, FR-008, SC-002/SC-003)")
+do
+    -- intern 8 (Tag 8, Zelle 6) an Position 3 holen -> Tile-Tag 3 (Zelle 1) wird Nummer 4
+    TilemapView:setImageData(s13)
+    TilemapView:entered()
+    local th = TilemapView:inputHandler()
+    for _ = 1, 7 do th.rightButtonDown() end -- Cursor 8
+    th.AButtonDown()
+    for _ = 1, 5 do th.leftButtonDown() end
+    th.AButtonDown()
+    check(s13.imagetable:getImage(3).tag == 8, "Vorbedingung: Tag-8-Tile steht auf Nummer 3")
+    check(EditorRoom:tileNumber(s13.frameLayers[1].layers[1].positions[1]) == 4,
+        "EditorRoom:tileNumber: Zelle 1 (Tag 3) hat jetzt Nummer 4")
+
+    EditorRoom:entered()
+    mockDrawTextCalls = {}
+    local ph = EditorRoom:inputHandler()
+    ph.BButtonDown(); ph.BButtonUp()          -- Pipette auf Zelle 1
+    EditorRoom:update()
+    check(lastBandLabel() == "Tile 4 picked", "Pipette nennt die Tile-Nummer nach dem Umordnen ('Tile 4 picked')")
+
+    mockDrawTextCalls = {}
+    mockDrawScaledCalls = {}
+    EditorRoom:buildPauseMenuImage()
+    check(drawTextContains("Tiles: 7") and drawTextContains("Frames: 2"), "Pause: 'Tiles: 7' (1, 3..8) + 'Frames: 2'")
+    check(drawTextContains("8") and drawTextContains("3") and #mockDrawScaledCalls == 7,
+        "Pause: jedes Tile mit seiner Nummer darunter (FR-009)")
+
+    local numbersBefore = {}
+    for i, p in ipairs(s13.frameLayers[1].layers[1].positions) do numbersBefore[i] = EditorRoom:tileNumber(p) end
+    local co = ImageStoreCodec.newSaveOperation(s13)
+    while coroutine.status(co) ~= "dead" do
+        local ok, err = coroutine.resume(co)
+        if not ok then check(false, "Save: " .. tostring(err)) break end
+    end
+    local saved = datastoreFiles["saves/s013/frames"]
+    check(saved and saved.tileCount == 8, "gespeicherter tileCount = 8 (nichts zusammengelegt)")
+    local same = saved ~= nil
+    for i, p in ipairs(saved and saved.frames[1].layers[1].positions or {}) do
+        if p ~= numbersBefore[i] then same = false end
+    end
+    check(same, "gespeicherte Indizes = vor dem Speichern angezeigte Nummern (Reihenfolge bleibt, SC-002)")
+    check(saved and saved.frames[1].layers[1].positions[6] == 3 and saved.frames[1].layers[1].positions[1] == 4,
+        "Zelle 6 (Tag 8) gespeichert als 3, Zelle 1 (Tag 3) als 4")
+    check(saved and saved.frames[2].layers[1].positions[10] == 6, "Frame 2 mit derselben Reihenfolge gespeichert")
+end
+
+section("Spec 013: Zoom-Commit behaelt die Nummer eines nur einmal verwendeten Tiles (US4, FR-011)")
+loadEditorV11("s013edit", {
+    { frameIndex = 0, duration = 100, layers = {
+        { layerIndex = 0, name = "Background", positions = pos375(1, { [1] = 3, [2] = 4, [3] = 4, [4] = 5, [5] = 2 }), visible = true },
+    } },
+}, 5)
+do
+    local d = EditorRoom:getImageData()
+    distinctify(d, 5)
+    d.activeLayer = 1
+    EditorRoom:clearUndoHistory()
+    local L = d.frameLayers[1].layers[1].positions
+
+    local X = distinctTile(40)
+    EditorRoom:applyTileEdits({ { frameIndexPos = 1, newImage = X } })
+    check(L[1] == 3 and d.imagetable:getImage(3) == X, "Einzel-Tile 3 behaelt Nummer 3 mit neuem Inhalt")
+
+    local Y = distinctTile(41)
+    EditorRoom:applyTileEdits({ { frameIndexPos = 2, newImage = Y } })
+    check(L[2] > 5 and L[3] == 4 and d.imagetable:getImage(4).tag == 4,
+        "mehrfach verwendetes Tile 4: geaenderte Stelle bekommt ein neues Tile am Ende, die andere bleibt")
+
+    EditorRoom:applyTileEdits({ { frameIndexPos = 4, newImage = d.imagetable:getImage(4):copy() } })
+    check(L[4] == 4, "neuer Inhalt existiert schon als Tile 4 -> Dedup statt Ersetzen")
+
+    local black = d.imagetable:getImage(2)
+    EditorRoom:applyTileEdits({ { frameIndexPos = 5, newImage = distinctTile(42) } })
+    check(L[5] ~= 2 and d.imagetable:getImage(2) == black, "Basistile 2 wird nie ueberschrieben")
+
+    -- Snapshot eines geloeschten Frames verweist auf Tile 3 -> nicht ersetzen
+    EditorRoom:recordDeleteFrame(2, { duration = 100, layers = { { layerIndex = 0, positions = pos375(1, { [1] = 3 }) } } }, nil)
+    local W = distinctTile(43)
+    EditorRoom:applyTileEdits({ { frameIndexPos = 1, newImage = W } })
+    check(L[1] ~= 3 and d.imagetable:getImage(3) == X,
+        "Tile im Undo-Snapshot eines geloeschten Frames wird nicht in place ersetzt")
+    EditorRoom:clearUndoHistory()
+
+    -- Rotation + Undo behalten die Nummer
+    local k = L[1]
+    EditorRoom:recordRotation(1, d.imagetable:getImage(k))
+    EditorRoom:applyTileEdits({ { frameIndexPos = 1, newImage = distinctTile(44) } })
+    check(L[1] == k, "Rotation eines Einzel-Tiles behaelt die Nummer")
+    check(EditorRoom:undoLast() == "applied", "Undo Rotation -> 'applied'")
+    check(L[1] == k and ImageStoreCodec.imagesVisiblyEqual(d.imagetable:getImage(k), W),
+        "Undo Rotation stellt den Inhalt unter derselben Nummer wieder her")
+end
+end)()
 
 -- ── TitleRoom: fester Dither-Hintergrund (Spec 002 Nachtrag 2026-11-29) ─────
 

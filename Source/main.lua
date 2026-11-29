@@ -30,6 +30,8 @@ import "ZoomRoom"
 import "SelectionRoom"
 import "EditorRoom"
 import "FrameManagementView"
+import "TileOrder"          -- Spec 013: Tile-Nummerierung + Umordnen
+import "TilemapView"        -- Spec 013: Tilemap-Ansicht
 import "ImageStoreCodec"
 
 -- Natives 400×240-Rendering ohne Skalierung
@@ -55,12 +57,15 @@ end
 -- TitleRoom → SelectionRoom → EditorRoom ⇄ ZoomRoom ⇄ PixelRoom
 --                                  ↕ (B + Kurbel rueckwaerts, Spec 010 US4)
 --                          FrameManagementView
+--                                  ↕ (B + Kurbel rueckwaerts, Spec 013)
+--                              TilemapView
 TitleRoom:init(switchRoom, SelectionRoom)
 SelectionRoom:init(switchRoom, EditorRoom)
 EditorRoom:init(switchRoom, ZoomRoom, SelectionRoom, FrameManagementView)
 ZoomRoom:init(switchRoom, PixelRoom, EditorRoom)
 PixelRoom:init(switchRoom, ZoomRoom, EditorRoom)   -- Spec 011: EditorRoom fuer Rotation-Snapshot + Schuettel-Weiterleitung (T014)
-FrameManagementView:init(switchRoom, EditorRoom)
+FrameManagementView:init(switchRoom, EditorRoom, TilemapView)
+TilemapView:init(switchRoom, FrameManagementView, EditorRoom)
 
 -- Startraum aktivieren (wie switchRoom, nur ohne pop — der Stack ist noch leer)
 currentRoom = TitleRoom
@@ -89,7 +94,10 @@ function playdate.gameWillTerminate()
         ZoomRoom:commitForTerminate()
     end
 
-    if currentRoom == EditorRoom or currentRoom == ZoomRoom or currentRoom == PixelRoom then
+    -- Spec 013 (FR-014): auch Frame-Verwaltung und Tilemap-Ansicht arbeiten am
+    -- geteilten imageData des EditorRoom -> beim Beenden ebenso speichern.
+    if currentRoom == EditorRoom or currentRoom == ZoomRoom or currentRoom == PixelRoom
+        or currentRoom == FrameManagementView or currentRoom == TilemapView then
         local imageData = EditorRoom:getImageData()
         if imageData then
             local saveCo = ImageStoreCodec.newSaveOperation(imageData)
@@ -108,7 +116,8 @@ end
 -- Menü-Bild zu aktualisieren. Läuft nur beim tatsächlichen Pausieren
 -- (nicht pro Frame), kein Performance-Risiko.
 function playdate.gameWillPause()
-    if currentRoom == EditorRoom or currentRoom == ZoomRoom or currentRoom == PixelRoom then
+    if currentRoom == EditorRoom or currentRoom == ZoomRoom or currentRoom == PixelRoom
+        or currentRoom == FrameManagementView or currentRoom == TilemapView then   -- Spec 013
         playdate.setMenuImage(EditorRoom:buildPauseMenuImage())
     else
         playdate.setMenuImage(nil)

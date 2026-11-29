@@ -225,6 +225,45 @@ check($flat[239][399] === '0', 'v1.0 (flaches Array) wird weiterhin komponiert')
 $bad = FrameComposer::compose($tiles3, array_fill(0, 375, 99));
 check($bad[0][0] === '1', 'ungültiger Index auf Ebene 1 -> weiß');
 
+// ── Spec 013: Tile-Reihenfolge des Sheets bleibt beim Rendern erhalten ───────
+
+section('Spec 013: umgeordnetes Sheet rendert pixelgleich, Reihenfolge bleibt (FR-015)');
+// Tile 3 = linke Hälfte schwarz, Tile 4 = obere Hälfte schwarz.
+$tileRows = function (string $kind): array {
+    $rows = [];
+    for ($y = 0; $y < 16; $y++) {
+        if ($kind === 'white') { $rows[] = str_repeat('1', 16); }
+        elseif ($kind === 'black') { $rows[] = str_repeat('0', 16); }
+        elseif ($kind === 'left') { $rows[] = str_repeat('0', 8) . str_repeat('1', 8); }
+        else { $rows[] = $y < 8 ? str_repeat('0', 16) : str_repeat('1', 16); }
+    }
+    return $rows;
+};
+$sheetOf = function (array $kinds) use ($tileRows): array {
+    $parts = array_map($tileRows, $kinds);
+    $rows = [];
+    for ($y = 0; $y < 16; $y++) {
+        $line = '';
+        foreach ($parts as $p) { $line .= $p[$y]; }
+        $rows[] = $line;
+    }
+    return $rows;
+};
+$origPdi = PdiEncoder::encode($sheetOf(['white', 'black', 'left', 'top']));
+$swapPdi = PdiEncoder::encode($sheetOf(['white', 'black', 'top', 'left']));
+$origTiles = FrameComposer::sliceTiles(PdiParser::parse($origPdi), 4);
+$swapTiles = FrameComposer::sliceTiles(PdiParser::parse($swapPdi), 4);
+check($swapTiles['color'][3] === $origTiles['color'][4] && $swapTiles['color'][4] === $origTiles['color'][3],
+    'sliceTiles liefert Tile n aus Sheet-Zelle n (keine Umsortierung)');
+$posOrig = array_fill(0, 375, 1); $posOrig[0] = 3; $posOrig[1] = 4;
+$posSwap = array_fill(0, 375, 1); $posSwap[0] = 4; $posSwap[1] = 3;
+$mk = function ($pos) { return ['frameIndex' => 0, 'duration' => 100, 'layers' => [
+    ['layerIndex' => 0, 'positions' => $pos, 'visible' => true]]]; };
+check(FrameComposer::compose($origTiles, $mk($posOrig)) === FrameComposer::compose($swapTiles, $mk($posSwap)),
+    'umgeordnetes Sheet + umnummerierte Positionen rendern pixelgleich');
+check(SyncApi::projectHash($origPdi, json_encode($posOrig)) !== SyncApi::projectHash($swapPdi, json_encode($posSwap)),
+    'Umordnen ändert den Inhalts-Hash (gewollt, Spec 013)');
+
 // ── Validierung v1.0 / v1.1 ───────────────────────────────────────────────────
 
 section('Validation: frames.json v1.0 und v1.1 (FR-015)');

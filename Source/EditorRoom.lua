@@ -21,6 +21,7 @@ import "UndoHistory"     -- Spec 011: Ringpuffer der letzten 3 riskanten Operati
 import "ShakeDetector"   -- Spec 011: Links-Rechts-Schuettelerkennung
 import "UndoPrompt"      -- Spec 011: modaler Undo-Bestaetigungsdialog
 import "ImageStoreCodec"
+import "TileOrder"       -- Spec 013: Tile-Nummerierung + Umordnen
 import "RoomOperation"
 import "loadingBar"
 
@@ -80,6 +81,7 @@ local bNavConsumed = false       -- B+D-Pad hat Ebene/Frame gewechselt -> Pipett
 local pickerVisible = false      -- Tile-Picker-Overlay sichtbar (abgeleitet aus pickerUntilMs)
 local pickerUntilMs = 0
 local pickerTileList = nil       -- Cache der referenzierten Tile-Indizes; nil = neu bauen (bei Tile-Mutation invalidiert)
+local pickerNumbers = nil        -- Spec 013: Cache rawIndex -> Tile-Nummer (gemeinsam mit pickerTileList invalidiert)
 local pickMessage = nil          -- "Tile N picked" (Pipette); ersetzt kurz das Bauchbinden-Label
 local pickMessageUntilMs = 0
 local pickMessageVisible = false -- abgeleitet; Uebergangs-Redraw wie bauchbindeVisible
@@ -198,8 +200,28 @@ local function pickerList()
         if pickerTileList[1] ~= 1 then
             table.insert(pickerTileList, 1, 1)
         end
+        pickerNumbers = nil
     end
     return pickerTileList
+end
+
+-- Spec 013 (FR-003/FR-010): sichtbare Tile-Nummer = Rang in der kanonischen
+-- Reihe {1,2} ∪ verwendete Tiles (= Index nach dem naechsten Speichern,
+-- TileOrder.lua). Interne Indizes koennen in der Sitzung Luecken haben
+-- (verwaiste Alt-Tiles, Mischbilder des Composite-Cache).
+local function currentNumberMap()
+    if not imageData then return {} end
+    return TileOrder.numberMap(TileOrder.canonicalList(imageData))
+end
+
+local function pickerNumberOf(raw)
+    pickerList()
+    if not pickerNumbers then pickerNumbers = currentNumberMap() end
+    return pickerNumbers[raw] or raw
+end
+
+function EditorRoom:tileNumber(raw)
+    return currentNumberMap()[raw] or raw
 end
 
 -- ── Layer-Zugriff (Spec 010) ─────────────────────────────────────────────────
@@ -300,6 +322,7 @@ local UNDO_LABELS = {
     rotate      = "Undo Rotation?",
     shift       = "Undo Pixel-Verschiebung?",
     deleteFrame = "Undo Frame loeschen?",
+    reorderTiles = "Undo Tile-Umordnung?",   -- Spec 013
 }
 local function labelFor(op)
     return UNDO_LABELS[op] or "Undo?"
@@ -396,7 +419,9 @@ end
 -- urspruenglichen Index (die Imagetable waechst zur Laufzeit nur, nummeriert nie
 -- um -- der Index bleibt die ganze Sitzung gueltig); registriert den Inhalt nur
 -- als Sicherheitsnetz neu, falls der Index doch nicht mehr passt.
-local function resolvePrevIndex(cell)
+local placeImage  -- Spec 013: weiter unten definiert (Nummernerhalt)
+
+local function resolvePrevIndex(cell, frameIdx, layerArrayIdx, cellIdx)
     local idx = cell.prevPosIndex or 0
     if idx == 0 then
         return cell.prevImage and registerTile(cell.prevImage) or 0
@@ -405,6 +430,12 @@ local function resolvePrevIndex(cell)
     if idx <= n and (not cell.prevImage
         or imagesEqual(imageData.imagetable:getImage(idx), cell.prevImage)) then
         return idx
+    end
+    if cell.prevImage and frameIdx and cellIdx then
+        -- Spec 013 (FR-011): wurde das Tile in place bearbeitet (Rotation) und
+        -- steht die Zelle noch darauf, das alte Bild unter derselben Nummer
+        -- zurueckschreiben statt hinten anzuhaengen.
+        return placeImage(frameIdx, layerArrayIdx, cellIdx, cell.prevImage)
     end
     return cell.prevImage and registerTile(cell.prevImage) or idx
 end
@@ -419,7 +450,7 @@ local function applyContentEntry(entry)
     currentFrame = entry.frameIndex          -- recomposite* arbeiten auf currentFrame
     imageData.activeLayer = LayerModel.clampActive(frameEntry, imageData.activeLayer or 1)
     for cellIdx, cell in pairs(entry.cells) do
-        layer.positions[cellIdx] = resolvePrevIndex(cell)
+        layer.positions[cellIdx] = resolvePrevIndex(cell, entry.frameIndex, entry.layerArrayIndex, cellIdx)
     end
     if entry.op == "clear" then
         recompositeCurrentFrame()
@@ -452,6 +483,57 @@ local function applyDeleteFrameEntry(entry)
     pickerTileList = nil
 end
 
+-- ── Spec 013: Tile-Umordnung (TileOrder.swapRaw + Sitzungszustand) ──────────
+--
+-- Ein Markier-Vorgang der TilemapView (A markieren -> Schritte -> A/Verlassen)
+-- ist EIN Undo-Eintrag {kind="tileOrder", swaps={{a,b},...}}. Aeltere Eintraege
+-- werden NICHT umnummeriert: der Verlauf ist LIFO und ein tileOrder-Eintrag ist
+-- immer anwendbar -> aeltere Eintraege kommen erst dran, wenn dieser Tausch
+-- schon zurueckgenommen ist (research.md R6).
+local tileRun = nil   -- offener Umordnungs-Eintrag oder nil
+
+local function swapRawInSession(a, b)
+    if not TileOrder.swapRaw(imageData, a, b) then return false end
+    if activeTile == a then
+        activeTile = b
+    elseif activeTile == b then
+        activeTile = a
+    end
+    pickerTileList = nil
+    pickerNumbers = nil
+    updateTilemapFrame()
+    needsRedraw = true
+    return true
+end
+
+-- ER-01: ein Umordnungs-Schritt; haelt ihn im offenen Run fest.
+function EditorRoom:swapTiles(a, b)
+    if not imageData then return false end
+    if not swapRawInSession(a, b) then return false end
+    if not (tileRun and tileRun.runOpen) then
+        tileRun = { kind = "tileOrder", op = "reorderTiles", swaps = {}, runOpen = true }
+        undoHistory:push(tileRun)
+    end
+    tileRun.swaps[#tileRun.swaps + 1] = { a, b }
+    return true
+end
+
+-- ER-02
+function EditorRoom:endTileReorderRun()
+    if tileRun then
+        tileRun.runOpen = false
+        tileRun = nil
+    end
+end
+
+local function applyTileOrderEntry(entry)
+    for i = #(entry.swaps or {}), 1, -1 do
+        local s = entry.swaps[i]
+        swapRawInSession(s[1], s[2])
+    end
+    if tileRun == entry then tileRun = nil end
+end
+
 -- undoLast(): den von peekValid freigegebenen Eintrag anwenden + pop(). Keine
 -- Ablehnung an dieser Stelle -- peekValid hat die Anwendbarkeit garantiert.
 function EditorRoom:undoLast()
@@ -459,6 +541,8 @@ function EditorRoom:undoLast()
     if not entry then return "empty" end
     if entry.kind == "deleteFrame" then
         applyDeleteFrameEntry(entry)
+    elseif entry.kind == "tileOrder" then
+        applyTileOrderEntry(entry)
     else
         applyContentEntry(entry)
     end
@@ -597,7 +681,7 @@ local function pipette()
         setPickMessage("Tile 1 picked")
     else
         activeTile = idx
-        setPickMessage(string.format("Tile %d picked", idx))
+        setPickMessage(string.format("Tile %d picked", EditorRoom:tileNumber(idx)))
     end
     needsRedraw = true
 end
@@ -796,11 +880,67 @@ end
 -- Commit beim Rauszoomen: Dedup über hashIndex + Pixelvergleich, sonst neues Tile;
 -- schreibt ausschließlich in die AKTIVE Ebene des currentFrame (FR-012/FR-013,
 -- Spec 010: nur die aktive Ebene ist editierbar) und kompositiert je Zelle neu.
+-- Spec 013 (FR-011, research.md R5): wird Tile `idx` im ganzen Bild NUR an
+-- (frameIdx, layerArrayIdx, cellIdx) verwendet? Prueft alle Ebenen aller
+-- Frames, den flachen Composite-Cache (ein Mischbild kann per Dedup zufaellig
+-- auf idx zeigen) und die Snapshots geloeschter Frames im Undo-Verlauf.
+local function isSoleReference(idx, frameIdx, layerArrayIdx, cellIdx)
+    local entries = imageData.frameLayers or {}
+    local target = entries[frameIdx] and entries[frameIdx].layers
+        and entries[frameIdx].layers[layerArrayIdx]
+    if not target or target.positions[cellIdx] ~= idx then return false end
+    for f, entry in ipairs(entries) do
+        for l, layer in ipairs(entry.layers or {}) do
+            local p = layer.positions
+            for i = 1, #p do
+                if p[i] == idx and not (f == frameIdx and l == layerArrayIdx and i == cellIdx) then
+                    return false
+                end
+            end
+        end
+    end
+    for f, frame in ipairs(imageData.frames or {}) do
+        for i = 1, #frame do
+            if frame[i] == idx and not (f == frameIdx and i == cellIdx) then
+                return false
+            end
+        end
+    end
+    if undoHistory:referencesTile(idx) then return false end
+    return true
+end
+
+-- Spec 013 (data-model.md §4): Tile-Index fuer neuen Zellinhalt `img`.
+-- 1) Dedup wie bisher; 2) ist das bisherige Tile (> 2) nur hier verwendet,
+-- bekommt es den neuen Inhalt unter seiner Nummer; 3) sonst hinten anhaengen.
+placeImage = function(frameIdx, layerArrayIdx, cellIdx, img)
+    local hash = ImageStoreCodec.hashTile(img)
+    local existing = imageData.hashIndex[hash]
+    if existing and imagesEqual(imageData.imagetable:getImage(existing), img) then
+        return existing
+    end
+    local entry = imageData.frameLayers and imageData.frameLayers[frameIdx]
+    local layer = entry and entry.layers and entry.layers[layerArrayIdx]
+    local old = layer and layer.positions[cellIdx]
+    if old and old > 2 and old <= imageData.imagetable:getLength()
+        and isSoleReference(old, frameIdx, layerArrayIdx, cellIdx) then
+        local oldImg = imageData.imagetable:getImage(old)
+        if oldImg then
+            local oh = ImageStoreCodec.hashTile(oldImg)
+            if imageData.hashIndex[oh] == old then imageData.hashIndex[oh] = nil end
+        end
+        imageData.imagetable:setImage(old, img)
+        imageData.hashIndex[hash] = old
+        return old
+    end
+    return registerTile(img)
+end
+
 function EditorRoom:applyTileEdits(edits)
     if not imageData then return end
     if not activeLayerObj() then return end
     for _, edit in ipairs(edits or {}) do
-        local idx = registerTile(edit.newImage)
+        local idx = placeImage(currentFrame, imageData.activeLayer or 1, edit.frameIndexPos, edit.newImage)
         writeActiveLayerPosition(edit.frameIndexPos, idx)
         recompositeCell(edit.frameIndexPos)
     end
@@ -886,6 +1026,7 @@ local function handleLoadError(err)
     undoHistory:clear()   -- Spec 011 FR-008: Verlauf ist sitzungslokal
     UndoPrompt.reset()    -- Spec 011 (Review F5): einen evtl. offenen Undo-Dialog nicht in die Auswahl "durchlecken" lassen
     shiftRun = nil
+    tileRun = nil
     playdate.stopAccelerometer()
     print("EditorRoom: Load failed:", tostring(err))
     if switchRoomFunction and selectionRoom then
@@ -909,6 +1050,7 @@ local function handleLoadSuccess(result)
     UndoPrompt.reset()      -- Spec 011 (Review F5): ein aus dem Vorgaenger-Bild offener Dialog wird geschlossen
     shakeDetector:reset()
     shiftRun = nil
+    tileRun = nil
 
     -- Spec 010: defensiv — falls ein Aufrufer nur flache frames liefert,
     -- je Frame eine Basisebene daraus bauen. imageData.frames bleibt der
@@ -951,6 +1093,7 @@ local function handleSaveAndExit()
         undoHistory:clear()   -- Spec 011 FR-008: Editor verlassen -> Verlauf leeren
         UndoPrompt.reset()    -- Spec 011 (Review F5): Dialog nicht ueber den Room-Wechsel hinaus offen lassen
         shiftRun = nil
+        tileRun = nil
         playdate.stopAccelerometer()
         if switchRoomFunction and selectionRoom then
             switchRoomFunction(selectionRoom)
@@ -1185,7 +1328,7 @@ local function drawTilePickerOverlay(vAnchor)
             gfx.drawRect(cx - 3, cy - 3, TILE_PX + 6, TILE_PX + 6)
         end
     end
-    gfx.drawText(string.format("Tile %d", current), px + 8, py + panelH - 18)
+    gfx.drawText(string.format("Tile %d", pickerNumberOf(current)), px + 8, py + panelH - 18)
 end
 
 local function draw()
@@ -1326,6 +1469,7 @@ function EditorRoom:clearUndoHistory()
     undoHistory:clear()
     shakeDetector:reset()
     shiftRun = nil
+    tileRun = nil
 end
 
 -- Spec 011 / Spec 010 US4 (Review F4): die FrameManagementView hat Frames
@@ -1342,12 +1486,16 @@ end
 -- Inhalt ausschliesslich in x in [0,200) (SDK-Vorgabe, rechte Haelfte vom System-
 -- Menue ueberdeckt). Nur aus main.lua:gameWillPause() aufgerufen, NICHT pro Frame
 -- (kein Performance-Risiko). nil, wenn kein imageData geladen ist.
-local PAUSE_GRID_COLS = 12
-local PAUSE_GRID_ROWS = 10
-local PAUSE_MAX_TILES = PAUSE_GRID_COLS * PAUSE_GRID_ROWS  -- 120 (FR-010)
-local PAUSE_CELL_SIZE = 14  -- 13px Kachel + 1px Rand
-local PAUSE_TILE_SIZE = 13
-local PAUSE_TILE_SCALE = PAUSE_TILE_SIZE / TILE_PX
+-- Spec 013 (FR-009, research.md R7): 6x5 Tiles in Originalgroesse mit
+-- Nummer darunter (Systemschrift; die bisherigen 12x10 x 13 px liessen keinen
+-- Platz fuer lesbare Nummern). Alle Tiles zeigt die TilemapView.
+local PAUSE_GRID_COLS = 6
+local PAUSE_GRID_ROWS = 5
+local PAUSE_MAX_TILES = PAUSE_GRID_COLS * PAUSE_GRID_ROWS  -- 30
+local PAUSE_CELL_W = 32
+local PAUSE_CELL_H = 38
+local PAUSE_GRID_X = 4
+local PAUSE_GRID_Y = 24
 
 function EditorRoom:buildPauseMenuImage()
     if not imageData then return nil end
@@ -1355,34 +1503,40 @@ function EditorRoom:buildPauseMenuImage()
     -- CR-06 (FR-011): frisches, aufsteigendes Set tatsaechlich referenzierter
     -- Tile-Indizes — NICHT imagetable:getLength() (zaehlt nie mehr referenzierte
     -- Alt-Eintraege mit). Seit Spec 010 derselbe faktische Scan wie fuer den
-    -- Tile-Picker (referencedTileIndices scannt die Ebenen-Positionen, sodass
-    -- auch eine nur auf einer verdeckten Ebene liegende Kachel gezaehlt wird —
-    -- der fruehere Scan des flachen Composite-Cache hat solche Kacheln
-    -- uebersehen). Der Abwahl-Slot des Pickers (Index 1) haengt NUR pickerList()
-    -- an, nicht dieser Scan — die Pause-Anzahl bleibt faktisch korrekt.
+    -- Tile-Picker (Ebenen-Positionen). Der Abwahl-Slot des Pickers (Index 1)
+    -- haengt NUR pickerList() an — die Pause-Anzahl bleibt faktisch korrekt.
+    -- Spec 013: die Nummer unter jedem Tile ist seine Tile-Nummer (Rang in der
+    -- kanonischen Reihe, = Index nach dem Speichern), nicht die Rasterposition.
     local distinctIndices = referencedTileIndices()
     local totalDistinctTileCount = #distinctIndices
+    local numbers = currentNumberMap()
 
     local img = gfx.image.new(400, 240, gfx.kColorWhite)
     gfx.pushContext(img)
         gfx.setColor(gfx.kColorBlack)
-        gfx.drawText(imageData.name or "", 8, 6)
+        gfx.drawText(imageData.name or "", 8, 4)
 
-        -- CR-07: bei > 120 nur die ersten 120 (aufsteigender Tile-Index) als
-        -- Vorschau; totalDistinctTileCount bleibt der vollstaendige Wert (FR-013)
+        -- CR-07: bei > PAUSE_MAX_TILES nur die ersten (aufsteigende Nummer);
+        -- totalDistinctTileCount bleibt der vollstaendige Wert (FR-013)
         local shown = math.min(totalDistinctTileCount, PAUSE_MAX_TILES)
         for i = 1, shown do
             local tileIndex = distinctIndices[i]
             local tileImg = imageData.imagetable:getImage(tileIndex)
+            local col = (i - 1) % PAUSE_GRID_COLS
+            local row = (i - 1) // PAUSE_GRID_COLS
+            local cx = PAUSE_GRID_X + col * PAUSE_CELL_W
+            local cy = PAUSE_GRID_Y + row * PAUSE_CELL_H
             if tileImg then
-                local col = (i - 1) % PAUSE_GRID_COLS
-                local row = (i - 1) // PAUSE_GRID_COLS
-                tileImg:drawScaled(8 + col * PAUSE_CELL_SIZE, 26 + row * PAUSE_CELL_SIZE, PAUSE_TILE_SCALE)
+                tileImg:drawScaled(cx + (PAUSE_CELL_W - TILE_PX) // 2, cy, 1)
             end
+            local label = tostring(numbers[tileIndex] or tileIndex)
+            local w = gfx.getTextSize(label)
+            gfx.drawText(label, cx + (PAUSE_CELL_W - (w or 0)) // 2, cy + TILE_PX + 1)
         end
 
-        gfx.drawText("Tiles: " .. totalDistinctTileCount, 8, 172)  -- FR-011
-        gfx.drawText("Frames: " .. #imageData.frames, 8, 188)      -- FR-012
+        local footY = PAUSE_GRID_Y + PAUSE_GRID_ROWS * PAUSE_CELL_H + 2
+        gfx.drawText("Tiles: " .. totalDistinctTileCount, 8, footY)  -- FR-011
+        gfx.drawText("Frames: " .. #imageData.frames, 104, footY)    -- FR-012
     gfx.popContext()
 
     return img
