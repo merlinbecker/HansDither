@@ -1,0 +1,87 @@
+# Hans Dither CI — Testlauf fuer jeden Push/PR (kein Deployment!).
+#
+# Gates:
+#   1. Headless-Tests (Constitution Prinzip V, Gate 1): lua tests/headless_tests.lua
+#      MUSS mit "ALLE TESTS BESTANDEN" enden (Exit-Code != 0 bei Fehlschlag).
+#   2. Backend: php -l fuer alle backend/**/*.php + datenbankfreie PHP-Tests
+#      (backend/tests/run_tests.php: PDI-Encoder/-Parser, Tile-Zerlegung,
+#      Ebenen-Komposition, Validierung, Import, Sync-API — Spec 012).
+#   3. Web: Syntax-Check der Browser-Skripte (node --check) + Tests des
+#      Dithering-Kerns (backend/tests/dither_test.js).
+#
+# Gate 2 der Constitution (pdc-Build) laeuft NICHT in der CI: das Playdate-SDK
+# ist nicht frei auf Runnern installierbar. Der Build bleibt ein lokaler
+# Schritt beim Nutzer (siehe arc42 Kap. 7/11). Das Backend-Deployment liegt
+# in einem separaten Workflow mit Freigabe des production-Environments.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lua-headless:
+    name: Lua headless tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lua 5.4 installieren
+        run: sudo apt-get update -q && sudo apt-get install -y -q lua5.4
+      - name: Headless-Tests
+        run: |
+          set -o pipefail
+          lua5.4 tests/headless_tests.lua | tee headless.log
+          tail -n 1 headless.log | grep -q "ALLE TESTS BESTANDEN"
+
+  php-backend:
+    name: PHP ${{ matrix.php }} lint + tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # all-inkl.com bietet PHP 8.x (specs/005 plan.md) — kleinste und
+        # aktuelle Minor-Version pruefen.
+        php: ["8.1", "8.3"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd, zlib, fileinfo, mbstring
+          coverage: none
+      - name: Keine Secrets im Repo
+        run: |
+          for f in backend/.deploy.env backend/includes/config.php; do
+            if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+              echo "::error::$f darf nicht eingecheckt sein"; exit 1
+            fi
+          done
+      - name: php -l
+        run: |
+          set -e
+          find backend -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Backend-Tests (ohne Datenbank)
+        run: |
+          if [ -f backend/tests/run_tests.php ]; then
+            php backend/tests/run_tests.php
+          else
+            echo "keine Backend-Tests vorhanden"
+          fi
+
+  web-tools:
+    name: JS syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: node --check
+        run: |
+          set -e
+          find backend/assets/js backend/tests Tools -name '*.js' -not -path '*/vendor/*' -print0 | xargs -0 -r -n1 node --check
+      - name: Dither-Tests
+        run: node backend/tests/dither_test.js
