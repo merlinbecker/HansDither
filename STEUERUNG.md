@@ -143,7 +143,8 @@ einen doppelten Ring und einen leicht hin- und herschwenkenden
 Bildausschnitt; unten links steht sein Name.
 
 **Was man tun kann:** Bild auswählen und öffnen, neues Bild anlegen, Bild
-kopieren, Bild löschen, ein Bild per Kurbel-Geste zum Backend synchronisieren.
+kopieren, Bild löschen, ein Bild per Kurbel **vorwärts** zum Backend hochladen,
+per Kurbel **rückwärts** Bilder vom Backend herunterladen (Spec 012).
 
 ### Steuerung
 
@@ -154,7 +155,16 @@ kopieren, Bild löschen, ein Bild per Kurbel-Geste zum Backend synchronisieren.
 | **A** auf einem Bild | Editor mit diesem Bild öffnen |
 | **A** auf „+ New Image" | Bildschirmtastatur für den Namen öffnen |
 | **B** | schließt einen offenen Dialog / bricht die Namenseingabe ab; sonst wirkungslos (kein Rücksprung zum Titel) |
-| **Kurbel im Uhrzeigersinn, kumuliert ≥ 720°** (bei selektiertem Bild) | Sync dieses Bildes zum Backend startet |
+| **Kurbel vorwärts (im Uhrzeigersinn), kumuliert 720°** (bei selektiertem Bild) | **Upload** dieses Bildes zum Backend |
+| **Kurbel rückwärts (gegen den Uhrzeigersinn), kumuliert 720°** (bei jedem Eintrag, auch „+ New Image") | **Download**: Liste der Server-Bilder, die lokal fehlen oder neuer sind |
+
+**Anzeige beim Kurbeln** (ab ca. 15°): eine Box in der Bildschirmmitte mit
+einem Ring, der sich in Drehrichtung füllt, einem Pfeil **hoch** (`UPLOAD`)
+bzw. **runter** (`DOWNLOAD`) und dem Fortschritt in Prozent. Zurückdrehen
+leert den Ring erst wieder, bevor die andere Richtung zählt — kleines Wackeln
+löst nichts aus. Auf „+ New Image" zählt nur rückwärts (es gibt nichts
+hochzuladen). Bis zur ersten Kurbelbewegung erklärt ein Hinweis unten rechts
+beide Richtungen.
 
 ### Namenseingabe (SDK-Tastatur)
 Das Raster bleibt sichtbar, unten läuft die Eingabezeile mit. **OK** übernimmt
@@ -170,6 +180,24 @@ den Editor. **B** bricht ab.
 
 ### Sync-Ergebnisscreen (nach erfolgreichem Upload)
 Vollbild-QR-Code + PIN zur Ansicht im Web. **B** schließt ihn.
+
+### Download-Liste (nach Kurbel rückwärts, Spec 012)
+Vollbild-Liste „Download from www.hans-dither.de“. Markierung rechts:
+`NEW` (lokal noch nicht vorhanden), `UPDATED` (auf dem Server geändert, ersetzt
+das lokale Bild) oder `UPDATED -> copy` (auf dem Server geändert, lokal aber
+auch — es entsteht eine Kopie `<name>-copy`, das lokale Bild bleibt
+unverändert). Ist nichts Neues da, erscheint nur kurz „Everything up to date“.
+
+| Taste | Wirkung |
+|---|---|
+| **D-Pad hoch/runter** | Eintrag wählen (scrollt) |
+| **A** | markiertes Bild herunterladen |
+| **B** | Liste schließen, nichts ändern |
+
+Danach zeigt ein Ergebnis-Screen `Downloaded: <name>`; **B** schließt ihn, das
+Raster lädt neu und selektiert das geladene Bild. Eigene Fotos kommen über
+die Web-Seite „Bild importieren“ (www.hans-dither.de, nach dem Anmelden) auf
+den Server.
 
 ### Systemmenü
 
@@ -339,4 +367,5 @@ Keine eigenen Einträge – das Menü ist in der Frame-Verwaltung leer.
 | … die Ebene wechseln | Tile View: **B halten + hoch/runter** |
 | … eine Kachel als Pinsel wählen | Tile View: **B kurz** (Pipette) oder **Kurbel ohne B** (Picker) |
 | … eine riskante Aktion zurücknehmen | **Schütteln** (links-rechts), dann **A** |
-| … ein Bild ins Web synchronisieren | Auswahl: Bild selektieren, **Kurbel im Uhrzeigersinn ≥ 720°** |
+| … ein Bild ins Web hochladen | Auswahl: Bild selektieren, **Kurbel vorwärts 720°** |
+| … Bilder aus dem Web holen | Auswahl: **Kurbel rückwärts 720°**, Bild wählen, **A** |

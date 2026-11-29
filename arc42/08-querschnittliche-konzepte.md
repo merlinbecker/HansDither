@@ -100,16 +100,24 @@ Regeln:
 | Kein Raumwechsel aus SDK-Callbacks heraus, solange das SDK-Modul aktiv ist | keyboardWillHideCallback feuert beim START der Zuklapp-Animation; das Keyboard haelt playdate.update und einen Input-Handler. Ein switchRoom in dem Moment korrumpiert den Handler-Stack. Muster: Absicht vormerken (pendingCommitName) und in update() ausfuehren, sobald keyboard.isVisible() false ist. |
 | Jeder SDK-Aufruf im Code traegt einen Referenz-Kommentar | Der Code dient zugleich als SDK-Lernmaterial (Projektziel). |
 
-Teststrategie: tests/headless_tests.lua laedt die echten Source-Dateien mit strikten Playdate-Mocks in einem normalen Lua-Interpreter; jeder Zugriff auf eine unbekannte SDK-Methode schlaegt sofort fehl. Getestet werden Navigations-Klemmen des SelectionRoom, der Keyboard-Commit/Abbruch-Flow und die reinen Codec-Helfer (Sheet-Geometrie). Der pdc-Build fungiert zusaetzlich als Syntax-Gate.
+Teststrategie: tests/headless_tests.lua laedt die echten Source-Dateien mit strikten Playdate-Mocks in einem normalen Lua-Interpreter; jeder Zugriff auf eine unbekannte SDK-Methode schlaegt sofort fehl. Seit Spec 012 laeuft sie in der GitHub-CI (Lua 5.4) zusammen mit `backend/tests/run_tests.php` (PHP ohne DB) und `backend/tests/dither_test.js` (ADR-055); der HTTP-Mock kennt `get`, der Datei-Mock das Schreiben, der JSON-Mock dekodiert verschachtelte Strukturen. Getestet werden Navigations-Klemmen des SelectionRoom, der Keyboard-Commit/Abbruch-Flow und die reinen Codec-Helfer (Sheet-Geometrie). Der pdc-Build fungiert zusaetzlich als Syntax-Gate.
 
 Nutzen: Die haeufigste Crash-Klasse wird vor dem Simulator-Lauf gefangen; Regressionen in der Raum-Logik sind ohne Geraet pruefbar.
 
-## 8.9 Import-Integritaetskonzept (Tools/Importer, historisch)
+## 8.9 Import-Integritaetskonzept (Spec 012, loest Tools/Importer ab)
 
-- Das Browser-Tool arbeitet auf dem Pulp-JSON-Format (v0.2) und ist mit dem v0.3.0-Format nicht kompatibel (R-14); eine Anpassung ist ein spaeteres Vorhaben.
-- Es bleibt strikt offline und exportbasiert (kein in-place Ueberschreiben) und nutzt dasselbe Dedupe-Prinzip (FNV-1a) wie der Editorpfad.
+- **Ein verbindlicher Pfad:** Der Browser liefert nur ein 400x240-PNG (Vorschau == Ergebnis); der Server vertraut ihm nicht: Groesse ≤ 300 KB, PNG-Signatur + finfo-MIME, Masse aus dem Header **vor** dem Dekodieren (keine Dekompressionsbombe), harte 1-Bit-Quantisierung (Luminanz < 128 -> schwarz, transparent -> weiss). Das PNG wird nicht gespeichert.
+- **Dedup wie auf dem Geraet:** FNV-1a (32 Bit, Offset 0x811c9dc5) ueber die Pixelklassen + Inhaltsvergleich gegen Kollisionen; Tile 1 = weiss, Tile 2 = schwarz immer vorhanden, weitere Tiles in Reihenfolge des ersten Vorkommens. Ergebnis wird vor dem Speichern gegen das `frames.json`-Schema geprueft (Selbsttest).
+- **Kein Ueberschreiben:** Importe sind immer Neuanlagen; Namenskollisionen bekommen unter Row-Lock ein Suffix `-2…` (ADR-033-Muster).
+- **Formatbeleg:** Round-Trip Encoder -> `PdiParser` -> `FrameComposer` == Eingabebild (PHP-Tests, CI).
 
-Nutzen: klare Trennung zur Device-Runtime; dokumentierter Ausgangspunkt fuer einen kuenftigen v0.3.0-Import.
+## 8.11 Sync-Konsistenzkonzept (Spec 012, ADR-054)
+
+- **Sync-Record je Bild** in `sync/state.images[id] = {hash, lastEdited}` — geschrieben nach jedem erfolgreichen Upload (Hash aus der Antwort) und Download.
+- **Neu/aktuell/geaendert** per Hash, nie per Uhrzeit: lokal fehlend -> NEW; Hash != Record -> UPDATED; gleich -> nicht angeboten.
+- **Ungesicherte Aenderungen** = kein Record oder `lastEdited` weicht ab. Dann **Kopie** (`<name>-copy[-n]`, Regel aus `ImageStore.copyImage`), sonst Ersetzen. Konservativ: auch Oeffnen + „save + exit“ zaehlt als Aenderung.
+- **Atomar aus Nutzersicht:** Download erst in `saves/_incoming`, Validierung mit dem regulaeren Lader, erst danach Zielbild schreiben; Index zuletzt (Spec 001 C-06). Fehler hinterlassen keinen Index-Eintrag.
+- **Kurbel-Gesten:** ein vorzeichenbehafteter Akkumulator (±720°), Drain jeden Frame (CR-01), Anzeige ab 15° — konsistent zur Picker-Aktivierung (Spec 010, 10. Runde) und zur Rotation (AD-036).
 
 ---
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Planned
+**Status**: Implemented (Gerätetest durch den Nutzer ausstehend, siehe quickstart.md)
 
 **Input**: Diktat des Nutzers (sinngemäß geglättet): „Cloud-Sync mit der Kurbel: einmal im Uhrzeigersinn ist hochladen, einmal gegen den Uhrzeigersinn ist runterladen. Das muss so dargestellt werden, dass der Nutzer es versteht. Im Ordner Tools gibt es eine HTML-Seite, mit der man eigene Bilder hochladen konnte, die dann mit Dithering angepasst wurden. Dieses Tool ist zu alt und muss angepasst werden. Schön wäre, wenn man auch im Backend ein Bild hochladen kann, das auf die Auflösung heruntergebrochen und in Tiles zerlegt wird, aber in eindeutige (unique) Tiles, sodass man es auf das Playdate importieren kann. Schön wäre auch, wenn man beim Hochladen einen Bildausschnitt wählen und etwas verschieben könnte — dafür gibt es Bibliotheken —, dann speichern, und dann kann man es als Bild auf das Playdate importieren, um es dort zu verfeinern.“
 

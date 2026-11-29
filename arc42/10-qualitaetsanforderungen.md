@@ -69,8 +69,11 @@
 - Reaktion: Aenderungen betreffen ausschliesslich den aktiven Frame (Ausnahme: dokumentiertes "All Similar"); neue Frames sind exakte Kopien ihres direkten Vorgaengers; Rotation 12->1 und 1->letzter funktioniert beidseitig; der letzte Frame ist nicht loeschbar.
 - Metrik: Nach beliebiger Frame-Navigation sind alle nicht bearbeiteten Frames byte-identisch zu ihrem Stand vor der Navigation; die Frame-Anzeige "n/m" stimmt immer.
 
-### QS-10 Import-Pipeline-Korrektheit (historisch)
-- Das Importer-Szenario bezieht sich auf das Pulp-Format (v0.2) und ist mit v0.3.0 nicht kompatibel (R-14); es bleibt nur als Referenz fuer eine kuenftige Importer-Anpassung dokumentiert.
+### QS-10 Import-Pipeline-Korrektheit (Spec 012, ersetzt das Pulp-Szenario)
+- Kontext: Nutzer importiert ein Foto ueber `/import`.
+- Stimulus: beliebiger Ausschnitt/Verfahren, Speichern.
+- Reaktion: Server erzeugt `sheet.pdi` + `frames.json` v1.1 mit ausschliesslich eindeutigen Tiles (Tile 1/2 fix); das Projekt rendert pixelgleich zur gespeicherten Vorschau.
+- Metrik: PHP-Round-Trip Bild -> Projekt -> Parser -> Composer == Eingabe (100 %); Anzahl Tiles = verschiedene Muster + Basistiles (CI).
 
 ---
 
@@ -187,3 +190,21 @@
   Kurbel-API im Room (`getCrankTicks(4)`, CR-01).
 - Metrik: kein Fehl-Ruecksprung beim Betreten. Headless: Tick+B-Sequenzen.
   Geraet: T094.
+
+## 10.6 Ergaenzende Qualitaetsszenarien (Spec 012 — Sync in beide Richtungen)
+
+### QS-27 Datensicherheit: Download ueberschreibt nie ungesicherte Arbeit
+- Stimulus: Download eines Server-Bildes, dessen lokale Fassung seit dem letzten Sync gespeichert wurde.
+- Reaktion: Kopie `<name>-copy[-n]`; Original bytegleich.
+- Metrik: 100 % (Headless-Test „Konflikt“); bei Fehlern im Download kein Index-Eintrag (Headless „ungueltige Daten“).
+
+### QS-28 Bedienklarheit: Kurbelrichtung ist ohne Anleitung erkennbar
+- Stimulus: Erstnutzer dreht die Kurbel im Auswahlscreen.
+- Reaktion: Ab 15° Box mit Ring in Drehrichtung, Pfeil hoch/runter, `UPLOAD`/`DOWNLOAD`, Prozent; Hinweis „crank fwd: upload / back: download“ bis zur ersten Nutzung.
+- Metrik: Gerätetest quickstart.md Q1/Q3/Q13 (Nutzer); Wackeln < 15° zeigt nichts (Headless).
+
+### QS-29 Formattreue des Server-PDI
+- Stimulus: Geraet laedt ein vom Server erzeugtes `sheet.pdi`.
+- Reaktion: `playdate.datastore.readImage` liest es; der Lader validiert vor dem Index-Eintrag.
+- Metrik: PHP-Round-Trip gegen `PdiParser` (CI); Gerätetest Q5–Q7.
+

@@ -163,3 +163,12 @@ Zwei Leitentscheidungen (Details: AD-048, AD-049):
 
 Spezifikation: `specs/010-layer-management-with-transparency/` (Clarifications
 8./9. Runde; `spec.md` FR-018..FR-022, FR-028, SC-004, SC-008).
+
+## 4.8 Cloud-Sync in beide Richtungen und Bild-Import (Spec 012)
+
+- **Eine Geste, zwei Richtungen:** Die bestehende 720°-Kurbelgeste im Auswahlscreen wird vorzeichenbehaftet ausgewertet — vorwaerts = Upload, rueckwaerts = Download (ADR-050). Eine Gesten-Anzeige (Ring in Drehrichtung, Pfeil, Text) macht die Richtung sichtbar; nur dokumentierte SDK-Zeichenfunktionen (`drawArc`, `fillTriangle`, `fillRoundRect`).
+- **SDK-First beim Download:** `playdate.network.http:get` mit Header-Tabelle, `playdate.file.open(..., kFileWrite)` fuer das rohe PDI, `playdate.datastore.write` fuer `frames.json`, `playdate.datastore.readImage` zum Laden; Validierung ueber den vorhandenen Lader (`ImageStoreCodec.newLoadOperation`) statt eines eigenen Pruefers; Vorschau ueber `createPreviewFromFrame`. Eigencode nur fuer Klassifikation und Konfliktregel (kein SDK-Gegenstueck).
+- **Hash statt Uhrzeit:** Ob ein Server-Bild neu/neuer ist, entscheidet ein Inhalts-Hash gegen einen lokalen Sync-Record — Geraete- und Serveruhr sind nicht vergleichbar (ADR-054). Nie ueberschreiben, wenn lokal ungesichert geaendert wurde: dann Kopie.
+- **Import: Browser dithert, Server entscheidet:** Zuschnitt (Cropper.js) und Dithering laufen fuer die Live-Vorschau im Browser; Zerlegen in eindeutige 16x16-Tiles, PDI-Erzeugung und Speichern sind serverseitig verbindlich (ADR-052, ADR-053). Das alte Pulp-Tool `Tools/Importer` entfaellt (Constitution II).
+- **Testbarkeit ohne Datenbank:** Neue Backend-Logik als reine Klassen (`PdiEncoder`, `TileSlicer`, `FrameComposer`, `SyncApi`, `ImageImport`) mit von DB/HTTP entkoppelten Handlern; die CI (ADR-055) fuehrt Lua-, PHP- und JS-Tests aus.
+

@@ -15,6 +15,8 @@ Definiert, wie `Source/SyncService.lua` mit dem bestehenden Backend (Spec 005, `
 
 **Hinweis**: Ein Reset-Gegenstück (Gegen-Uhrzeigersinn-Geste) ist für dieses Release nicht spezifiziert (FR-013 Out of Scope, YAGNI).
 
+> **Nachtrag Spec 012 (2026-11-29)**: Die Gegen-Uhrzeigersinn-Geste ist jetzt mit **Download** belegt (vorzeichenbehafteter Akkumulator ±720°, Gesten-Anzeige). Verbindlich ist ab sofort `specs/012-cloud-sync-bidirectional-import/contracts/device-gesture-ui.md`; die Download-Endpunkte stehen in `…/contracts/sync-api.md`.
+
 `SyncService` exponiert ausschließlich diese beiden Einstiegspunkte; die Rotationsmessung (Akkumulator, Richtungs-Toleranz, Reset bei Selektionswechsel) verbleibt in `SelectionRoom` analog zum bestehenden `update()`-Polling-Stil der Rooms.
 
 ---

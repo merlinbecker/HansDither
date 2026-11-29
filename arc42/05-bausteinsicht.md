@@ -83,8 +83,9 @@ die Web-/API-Anwendung.
 | RoomOperation | Gemeinsame Coroutine-Orchestrierung fuer room-lokale Langlaeufer; reicht Phasen-Yields ans Overlay und das Coroutine-Ergebnis an onComplete durch. |
 | Bauchbinde | Wiederverwendbare UI-Komponente fuer Hinweisbaender (Frame-Anzeige "Frame n/m", Fehlerstatus). **Seit Spec 010 8. Runde (AD-049):** `draw(lines, side, vAnchor, w, h)` nimmt mehrere Zeilen + einen vertikalen Anker ("top"/"bottom"); `drawBottom(text, side, w, h)` bleibt signaturgleicher Einzeiler-Wrapper (`SelectionRoom` unveraendert). Der `EditorRoom` zieht damit Frame/Ebenen-Label, „Tile N picked"-Toast und Statuszeile in EINE cursorabgewandte Leiste (`overlayAnchor(cursor.y, GRID_ROWS)`); der Tile-Picker-Filmstreifen liegt in derselben Zone statt bildschirmmittig (FR-028 / SC-008). |
 | PencilCursor | Cursor-Overlay fuer alle Editierstufen. |
-| tests/headless_tests.lua | SDK-freie Regressionstests (normaler Lua-Interpreter, strikte Playdate-Mocks); fangen insbesondere die Fehlerklasse "nicht existierende SDK-API" vor dem Simulator-Lauf ab. |
-| Tools/Importer (index.html, app.js) | Historisches Browser-Tool fuer PNG-Import in Pulp-JSON; mit dem v0.3.0-Format nicht kompatibel (bewusst, R-14). |
+| SyncService | Backend-Sync (Spec 004): Pairing/Login/Upload als RoomOperation-Kette, QR-Ergebnisscreen. **Seit Spec 012:** Download-Kette (`startDownload` -> Liste -> `downloadSelected` -> `installDownloadedProject`), `classifyRemote`/`resolveTarget`/`hasUnsyncedChanges` (Konfliktregel, ADR-054), Sync-Record in `sync/state.images`, Gesten-Anzeige (`gestureFromDegrees`/`drawGesture`, ADR-050), modale Liste/Ergebnis-Screen mit `handleButton`/`isModal`/`consumeLibraryChange`. |
+| tests/headless_tests.lua | SDK-freie Regressionstests (normaler Lua-Interpreter, strikte Playdate-Mocks); fangen insbesondere die Fehlerklasse "nicht existierende SDK-API" vor dem Simulator-Lauf ab. Laeuft seit Spec 012 in der CI (ADR-055). |
+| Tools/Importer | **Abgeloest (Spec 012, ADR-052):** nur noch README mit Verweis auf die Import-Seite des Backends; das Pulp-Tool (8x8, Schwellwert) ist entfernt. |
 
 ### Entfallene Bausteine (v0.2 -> v0.3.0)
 
@@ -269,9 +270,15 @@ Interne Logik:
 - Spec 009: Die "Dedup"-Phase von newSaveOperation() ruft `pruneUnusedTiles(imagetable, frames, tileCount)` auf — eine reine Funktion, die ueber alle Frames hinweg ermittelt, welche Tiles noch referenziert werden, alle anderen (ausser den beiden Basistiles) entfernt und die verbleibenden Frame-Positionen auf die neu durchnummerierten Indizes remapped. Die Folgephasen (Sheet, Frames, Bilddaten, Preview) verarbeiten ab dann die bereinigten Werte. Kein Zugriff auf imageData — der Editor verlaesst nach "save + exit" ohnehin immer den Raum, ein Sync des Live-Editierzustands ist daher nicht noetig.
 - Laden baut die Laufzeit-Imagetable samt hashIndex auf; Frame-Daten werden defensiv validiert (Fallback auf Weiss-Tile).
 
-### 5.2.7 Whitebox Tools/Importer (historisch)
+### 5.2.7 Whitebox Tools/Importer (abgeloest, Spec 012)
 
-- Browser-Tool fuer den PNG-Import ins Pulp-JSON-Format (v0.2). Mit dem v0.3.0-Speicherformat nicht kompatibel; eine Anpassung ist ein spaeteres Vorhaben (R-14). Das Tool bleibt offline/exportbasiert und schreibt nie in bestehende Dateien.
+- Das fruehere Browser-Tool fuer den PNG-Import ins Pulp-JSON-Format (v0.2) ist entfernt. Nachfolger ist die Import-Seite des Backends (5.4.1, ADR-052); `Tools/Importer/README.md` verweist darauf.
+
+### 5.2.8 Whitebox SyncService-Download (Spec 012)
+
+- `startDownload()`: RoomOperation „Download“ — `ensurePairedAndLoggedIn` (wie Upload) -> `GET /sync/images` -> `classifyRemote` (NEW = lokal fehlend, UPDATED = Hash != Sync-Record; aktuelle Bilder entfallen) -> modale Liste oder Meldung „Everything up to date“.
+- `downloadSelected()`: `GET /sync/sheet/{id}` + `/sync/frames/{id}` (bei 401 genau ein Re-Login) -> Plausibilitaet (PDI-Magic, `frames`-Tabelle) -> `installDownloadedProject`: Staging `saves/_incoming` schreiben, mit `ImageStoreCodec.newLoadOperation` pruefen, Staging loeschen, Ziel ueber `resolveTarget` (ersetzen oder `-copy[-n]`), Dateien schreiben, Vorschau, `updateIndexAfterSave` (zuletzt), Sync-Record.
+- `SelectionRoom` haelt den vorzeichenbehafteten Akkumulator (`handleCrank`), zeichnet die Gesten-Anzeige und leitet A/B/Hoch/Runter bei `SyncService:isModal()` weiter; nach dem Schliessen des Ergebnis-Screens `applyLibraryChange(id)`.
 
 ## 5.3 Ebene 3 (fokussiert)
 
@@ -364,12 +371,21 @@ Feld-/Regel-Details in ADR-045/046.
 |---|---|---|
 | `public/index.php` | Einstiegspunkt: UID-Eingabe, Pairing, Login, Images-Liste | PHP 8.x |
 | `public/upload.php` | Upload-Handler für PDI + JSON-Dateien | PHP 8.x |
+| `public/sync.php` | **Neu (Spec 012):** Front-Controller fuer `GET /sync/images`, `/sync/sheet/{id}`, `/sync/frames/{id}` (Download aufs Geraet, nur `X-Session-Token`); Logik in `includes/sync_api.php` (ADR-051) | PHP 8.x |
+| `public/import.php` | **Neu (Spec 012):** Seite „Bild importieren“ (`GET /import`) und Annahme des geditherten PNG (`POST /import`); Logik in `includes/image_import.php` (ADR-052) | PHP 8.x |
+| `includes/sync_api.php` | **Neu (Spec 012):** `SyncApi::handle()` (Routing/Status ohne DB, Abhaengigkeiten als Callables), `projectHash()` = SHA-1(PDI + JSON), `listEntry()` | PHP 8.x |
+| `includes/image_import.php` | **Neu (Spec 012):** `sanitizeName`, `validatePngUpload` (Groesse, Signatur, finfo-MIME, Masse vor dem Dekodieren), `decodeToRows` (harte 1-Bit-Quantisierung), `buildProject`, `handlePost` | PHP 8.x, GD |
+| `includes/tile_slicer.php` | **Neu (Spec 012):** 400x240 -> eindeutige 16x16-Tiles (FNV-1a + Inhaltsvergleich, Tile 1 weiss/2 schwarz), Sheet (25 pro Zeile), `frames.json` v1.1 | PHP 8.x |
+| `includes/pdi_encoder.php` | **Neu (Spec 012):** PDI schreiben wie `datastore.writeImage` (zlib, Stride %4, optional Alpha), Gegenstueck zu `pdi_parser.php` (ADR-053) | PHP 8.x, zlib |
+| `includes/frame_composer.php` | **Neu (Spec 012):** Komposition v1.0/v1.1-Frames inkl. Ebenen und PDI-Alpha fuer PNG/GIF (behebt die fehlende v1.1-Unterstuetzung seit Spec 010) | PHP 8.x |
+| `assets/js/dither.js`, `assets/js/import.js`, `assets/vendor/cropperjs-1.6.2/` | **Neu (Spec 012):** Dithering-Kern (Floyd–Steinberg, Atkinson, Bayer 4/8, Schwelle, Unique-Tile-Zaehler), Import-Seite, Cropper.js (MIT, lokal wegen CSP `script-src 'self'`) | JS (ohne Build) |
+| `tests/run_tests.php`, `tests/dither_test.js` | **Neu (Spec 012):** datenbankfreie Backend-Tests und Dither-Tests, in der CI | PHP / node |
 | `public/download.php` | Download-Handler für JSON/PNG (Frame-Auswahl seit Spec 009)/Tilemap-PNG (neu, Spec 009)/GIF-Dateien; PDI-Route seit Spec 009 entfernt (liefert `410 Gone`, `deliverPdi()` gelöscht, kein toter Code, AD-038) | PHP 8.x |
 | `includes/config.php` | Konfiguration: DB-Zugang, Pfade, Konstanten | PHP 8.x |
 | `includes/database.php` | MySQL-Datenbankverbindung mit Prepared Statements; seit Spec 007 auch Transaktions-Wrapper (`beginTransaction()`/`commit()`/`rollback()`) für den race-sicheren Upload-Zähl-Check (ADR-033) | MySQLi |
 | `includes/auth.php` | PIN-Authentifizierung, bcrypt-Hashing, Rate-Limiting, Session-Management | PHP 8.x |
-| `includes/validation.php` | Dateivalidierung: PDI (Magic Bytes + vollständiges Parsing via `pdi_parser.php`), JSON (Syntax + seit Spec 007 Struktur-Schema via `validateFramesJsonSchema()`, ADR-034); Dateigrößen-Limit seit Spec 007 auf 300 KB gesenkt | PHP 8.x |
-| `includes/upload_handler.php` | Datei-Speicherung, UUID-Generierung, DB-Einträge; seit Spec 007 zusätzlich pro-UID-Obergrenze von 12 Bildern via Transaktion + Row-Lock (ADR-033); seit Spec 009 Dateibenennung nach `client_image_id` (sanitisierter Projektname) statt der internen UUID, inkl. Aufräumen alter/veralteter Dateien bei Umbenennung bzw. Re-Sync (AD-038); zusätzlich `getFrameCount()` (Frame-Anzahl aus frames.json, kein neues DB-Feld) | PHP 8.x |
+| `includes/validation.php` | Dateivalidierung: PDI (Magic Bytes + vollständiges Parsing via `pdi_parser.php`), JSON (Syntax + seit Spec 007 Struktur-Schema via `validateFramesJsonSchema()`, ADR-034; seit Spec 012 auch `frames.json` v1.1 mit 1–3 Ebenen); Dateigrößen-Limit seit Spec 007 auf 300 KB gesenkt | PHP 8.x |
+| `includes/upload_handler.php` | Datei-Speicherung, UUID-Generierung, DB-Einträge; seit Spec 007 zusätzlich pro-UID-Obergrenze von 12 Bildern via Transaktion + Row-Lock (ADR-033); seit Spec 009 Dateibenennung nach `client_image_id` (sanitisierter Projektname) statt der internen UUID, inkl. Aufräumen alter/veralteter Dateien bei Umbenennung bzw. Re-Sync (AD-038); zusätzlich `getFrameCount()` (Frame-Anzahl aus frames.json, kein neues DB-Feld); seit Spec 012 gemeinsamer Speicherpfad `persistProject()` fuer Upload und Import (`persistImport()`: freie ID mit Suffix `-2…` unter Row-Lock, nie Update), Upload-Antwort mit `hash` | PHP 8.x |
 | `includes/renderer.php` | PNG-Rendering aus PDI + JSON via GD-Bibliothek; seit Spec 009 `renderFrameToPng()` (beliebiger 0-basierter Frame-Index statt nur Frame 0) und `renderTilemapToPng()` (Tile-Sammlung als PNG in Playdate-SDK-Namenskonvention `<name>-table-16-16`, AD-038) | PHP GD |
 | `MySQL-Datenbank` | Speicherung von UID→PIN-Hash, Images-Metadaten, Sessions | MySQL 8.x |
 | `Dateisystem` | Speicherung von PDI/JSON/PNG-Dateien unter `/uploads/{UID}/` | all-inkl.com Hosting |

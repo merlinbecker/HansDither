@@ -37,6 +37,12 @@
 | Undo-Verlauf (UndoHistory) | Sitzungslokaler Ringpuffer (Spec 011, AD-045) ueber die letzten 3 riskanten Operationen (FIFO). Je Eintrag ein Voll-Snapshot des Pre-Zustands: vorheriger Tile-Index + 16x16-Bildreferenz je betroffener Zelle; `deleteFrame` als tiefe Frame-Kopie. Leer nach Bildwechsel/Editor-Verlassen. `peekValid` siebt nicht mehr anwendbare Eintraege VOR dem Dialog aus. |
 | UndoPrompt | Der eine, voll-modale Ja/Nein-Bestaetigungsdialog der Schuettelgeste (Spec 011, AD-046; Muster aus `SelectionRoom.confirmingDelete`). Solange er offen ist, schlucken alle drei Editier-Views jede Eingabe ausser A (Ja) und B (Nein). |
 | Preview | Gespeichertes Vorschaubild eines Bildes (preview.pdi), gerendert aus Frame 1. |
+| Upload / Download (Kurbel) | Spec 012: Kurbel vorwaerts (im Uhrzeigersinn) 720° = Upload des selektierten Bildes; Kurbel rueckwaerts 720° = Download-Liste vom Backend (ADR-050). |
+| Sync-Record | Spec 012: je Bild-ID in `sync/state.images` gespeicherter `{hash, lastEdited}` des zuletzt synchronisierten Stands; Grundlage fuer NEW/UPDATED und die Konfliktregel (ADR-054). |
+| Projekt-Hash | SHA-1 ueber `sheet.pdi` + `"\n"` + `frames.json` eines Server-Projekts (`/sync/images`, Upload-Antwort). |
+| Staging (`saves/_incoming`) | Zwischenablage eines Downloads, bis der regulaere Lader ihn validiert hat. |
+| Import (Web) | Spec 012: Foto -> Ausschnitt 5:3 -> Dithering im Browser -> Server zerlegt in eindeutige Tiles und legt ein Projekt an (ADR-052). Loest `Tools/Importer` ab. |
+| Eindeutige Tiles (unique) | Deduplizierte 16x16-Tiles: jedes Muster nur einmal im Sheet, Positionen verweisen darauf (Constitution II). |
 
 ## Historische Begriffe (Pulp-Aera, bis v0.2)
 

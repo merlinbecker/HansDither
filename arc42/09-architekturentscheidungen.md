@@ -273,3 +273,52 @@
 - Entscheidung: Frame/Ebenen-Label (FR-015), Tile-Picker-Filmstreifen (FR-025), „Tile N picked"-Toast (FR-027) und Statustexte teilen sich EINE Leiste in der dem Tile-Cursor **abgewandten** Bildschirmzone. Horizontale Haelfte weiter nach `cursor.x` (Spec 006 FR-003), vertikaler Rand nach `cursor.y`: `overlayAnchor(cursorY, GRID_ROWS)` → `"bottom"` fuer die obere Cursor-Haelfte, sonst `"top"` (Gleichstand → `"bottom"`). `Bauchbinde:draw(lines, side, vAnchor, w, h)` zeichnet mehrzeilig (Label + Status als zwei Bandzeilen); `drawBottom(text, side, w, h)` bleibt signaturgleicher Einzeiler-Wrapper. Der Tile-Picker liegt bei Sichtbarkeit in derselben Zone (`drawTilePickerOverlay(vAnchor)`), **nicht mehr bildschirmmittig**; ist zugleich Status zu zeigen, weicht er auf den Gegen-Anker aus. Der Undo-Dialog (Spec 011, `UndoPrompt`) bleibt eine **eigene, koordinierte Schicht** darueber.
 - Begruendung: Der zentrierte Tile-Picker verdeckte Bild und Cursor (Hardware-Test); Label und Statuszeile kollidierten unten-links, wenn der Cursor rechts stand. Eine cursorabgewandte Leiste folgt der schon fuer die Bauchbinde etablierten Spec-006-FR-003-Konvention, nur zusaetzlich vertikal. Den Undo-Dialog getrennt zu lassen respektiert Spec 011 FR-013 (volle Modalitaet) und vermeidet, Spec 011 wieder zu oeffnen.
 - Konsequenz: `Source/Bauchbinde.lua` (`draw` neu, `drawBottom` Wrapper); `Source/EditorRoom.lua` reine Helfer `overlayAnchor`/`overlayRegionRect`/`cursorCellRect` (headless via `EditorRoom.*`), `draw()` komponiert eine Zeilenliste + einen Picker-Aufruf, der separate fixe `drawBottom(statusMessage, "left", …)` entfaellt. Headless: neue SC-008-Sektion (Leiste schneidet fuer jede Cursorzeile die Cursor-Zelle nie; Picker/Status ueberzeichnen sich nicht) + `drawBottom`-4-Arg-Kompatibilitaet; bestehende Bauchbinde-Tests unveraendert gruen. buildNumber 37 → 39, `pdc` sauber. Details in [ADR-049](adr/ADR-049-Konsolidierte-Overlay-Leiste.md).
+
+## 9.38 AD-050: Kurbelrichtung unterscheidet Upload und Download (Spec 012)
+
+- Status: umgesetzt (Spec 012)
+- Entscheidung: Ein vorzeichenbehafteter Akkumulator (±720°) im `SelectionRoom`: vorwaerts (Uhrzeigersinn) = Upload des selektierten Bildes (Spec 004, unveraendert), rueckwaerts = Download (bei jedem Eintrag). Richtungswechsel baut erst bis 0 ab; Anzeige ab 15° als Box mit Ring in Drehrichtung (`gfx.drawArc`), Pfeil hoch/runter, `UPLOAD`/`DOWNLOAD`, Prozent.
+- Begruendung: Nutzerwunsch, spiegelbildlich zur bewaehrten Geste, kein freier Menueslot (Spec 004 R1), Wackeln loest nichts aus.
+- Konsequenz: Spec 004 FR-013 (Gegenrichtung = Reset) endgueltig verworfen. Details in [ADR-050](adr/ADR-050-Kurbelrichtung-Upload-Download.md).
+
+## 9.39 AD-051: Geraete-Endpunkte `/sync/*` (Spec 012)
+
+- Status: umgesetzt (Spec 012)
+- Entscheidung: `GET /sync/images|sheet/{id}|frames/{id}` mit `X-Session-Token`, eigener Front-Controller; `/download/pdi` bleibt 410 (Spec 009). Upload-Antwort zusaetzlich mit `hash`.
+- Begruendung: Zweckentrennung Mensch/Geraet, keine Migration (Hash/Name aus Dateien), Handler ohne DB testbar.
+- Konsequenz: neue Rewrite-Regeln in `deploy.sh`. Details in [ADR-051](adr/ADR-051-Geraete-Sync-Endpunkte.md).
+
+## 9.40 AD-052: Bild-Import im Backend, Dithering im Browser (Spec 012)
+
+- Status: umgesetzt (Spec 012)
+- Entscheidung: Seite `/import` mit Cropper.js 1.6.2 (MIT, lokal), 5:3-Ausschnitt, Dithering (Floyd–Steinberg, Atkinson, Bayer 4/8, Schwelle) mit Live-Vorschau im Browser; der Server validiert das PNG, quantisiert hart auf 1 Bit, zerlegt in eindeutige 16x16-Tiles und speichert ein natives Projekt. `Tools/Importer` (Pulp) entfaellt.
+- Begruendung: WYSIWYG + fluessige Vorschau, eine verbindliche Zerlege-/PDI-Implementierung, Constitution II.
+- Konsequenz: einzige neue Drittbibliothek; Originalfoto bleibt im Browser. Details in [ADR-052](adr/ADR-052-Bild-Import-im-Backend.md).
+
+## 9.41 AD-053: PDI-Encoder wie `writeImage` (Spec 012)
+
+- Status: umgesetzt (Spec 012)
+- Entscheidung: zlib-komprimiertes PDI, Stride Vielfaches von 4, keine Rand-Beschneidung, Alpha nur bei Bedarf; Parser liefert Alpha-Zeilen.
+- Begruendung: genau die vom Geraet bekannte Form; per pdi.md belegt; Round-Trip-Tests.
+- Konsequenz: Geraet validiert jeden Download vor dem Index (R-35). Details in [ADR-053](adr/ADR-053-PDI-Encoder.md).
+
+## 9.42 AD-054: Sync-Record per Hash, Kopie statt Ueberschreiben (Spec 012)
+
+- Status: umgesetzt (Spec 012)
+- Entscheidung: `sync/state.images[id] = {hash, lastEdited}`; NEW/UPDATED per Hash; bei ungesicherten lokalen Aenderungen Kopie `<name>-copy[-n]`; Download erst in `saves/_incoming`, Lader-Validierung, Index zuletzt.
+- Begruendung: Uhren nicht vergleichbar; Datenverlust ausgeschlossen.
+- Konsequenz: konservativ mehr Kopien (R-37). Details in [ADR-054](adr/ADR-054-Sync-Record-und-Konfliktregel.md).
+
+## 9.43 AD-055: CI mit GitHub Actions ohne Deployment (Spec 012)
+
+- Status: umgesetzt (Spec 012, Schritt 0)
+- Entscheidung: Lua 5.4 Headless-Tests, PHP 8.1/8.3 Lint + datenbankfreie Tests, node-Syntax + Dither-Tests je Push; kein Deployment, kein `pdc`.
+- Begruendung: Bau-Server ohne Lua/PHP/SDK; Constitution V Gate 1 automatisiert pruefbar.
+- Konsequenz: Deploy-per-CI bleibt Idee (Kap. 11 T-B4). Details in [ADR-055](adr/ADR-055-CI-GitHub-Actions.md).
+
+## 9.44 Nachtrag Spec 012: Backend versteht `frames.json` v1.1
+
+- Status: umgesetzt (Spec 012, FR-015) — Fund bei der Analyse
+- Entscheidung: `Validation::validateFramesJsonSchema` akzeptiert v1.1 (1–3 Ebenen, Position 0 nur oben; Dekodierung assoziativ), `FrameComposer` komponiert Ebenen inkl. PDI-Alpha fuer PNG/GIF.
+- Begruendung: Seit Spec 010 schreibt das Geraet v1.1; das Backend lehnte diese Uploads mit 400 ab.
+- Konsequenz: Kap. 11 T-B1 erledigt; PHP-Tests fuer v1.0/v1.1.

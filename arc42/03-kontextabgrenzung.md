@@ -45,8 +45,8 @@ Details je Kommunikationspartner:
 |---|---|---|
 | Spieler / Kreative | D-Pad, A/B, Crank, Beschleunigungssensor (Schuettelgeste), Bildschirmtastatur | UI-Rueckmeldung, Tile-/Pixel-Rendering, Bauchbinden-Hinweise, Save/Load-Fortschritt |
 | Playdate Datastore / Dateisystem | Pfade + serialisierte Objekte/Bilder | Persistente Bilder (`saves/<id>/`: `sheet.pdi`, `frames.json` v1.1, `preview.pdi`) und der Index `saves/index` |
-| Hans Dither Sync-Backend (`www.hans-dither.de`) | HTTPS-POST `/pair`, `/login`, `/upload` (UID + lokal erzeugte PIN, Multipart mit PDI + `frames.json`); QR-Code verweist auf `/?uid=<UID>` | Beim Sync ein Bild-Datensatz im Backend + serverseitig gerenderte PNG/GIF-Artefakte, abrufbar ueber die Ansichts-URL |
-| Lokaler Importer-Anwender (Dev-Werkzeug, eingefroren) | PNG im Browser-Tool `Tools/Importer/` | Pulp-kompatible JSON — historisch, nicht Teil des v0.3.0-Laufzeitpfads (siehe Kap. 11, R-14) |
+| Hans Dither Sync-Backend (`www.hans-dither.de`) | Upload (Kurbel vorwaerts): HTTPS-POST `/pair`, `/login`, `/upload` (UID + lokal erzeugte PIN, Multipart mit PDI + `frames.json`); QR-Code verweist auf `/?uid=<UID>`. **Download (Kurbel rueckwaerts, Spec 012):** `GET /sync/images`, `/sync/sheet/{id}`, `/sync/frames/{id}` mit Session-Token | Upload: Bild-Datensatz im Backend + serverseitig gerenderte PNG/GIF-Artefakte. Download: natives Projekt (`sheet` + `frames.json`) im Data-Verzeichnis des Geraets |
+| Web-Nutzer im Browser (Spec 012) | Foto, Ausschnitt (5:3), Dithering-Verfahren auf der Seite `/import` (Anmeldung per UID + PIN) | Neues Projekt zur UID (eindeutige 16x16-Tiles, PDI + `frames.json`), per Kurbel rueckwaerts aufs Geraet ladbar. Loest das alte Pulp-Tool `Tools/Importer/` ab (ADR-052) |
 
 Auth-Details des Backends (PIN-Hashing, Rate-Limiting, Dateivalidierung)
 sind in Kap. 8.10 und den ADRs 025/026/027/033 beschrieben und werden hier
@@ -59,9 +59,9 @@ nicht wiederholt.
 | Playdate Runtime | Lua + Playdate SDK CoreLibs (graphics, ui, timer, keyboard, object, qrcode) | Rendering, Input, Navigation, Menues |
 | Beschleunigungssensor | `playdate.startAccelerometer` / `readAccelerometer` | Rohdaten fuer die eigene Schuettel-Erkennung (`ShakeDetector`, kein SDK-Shake-Ereignis, AD-044) |
 | Dateisystem / Datastore | `playdate.file` + `playdate.datastore` (`write`/`read`, `writeImage`/`readImage`) | Lesen/Schreiben von Bildern und Vorschaubildern; Endungen vergibt das SDK |
-| Netzwerk (nur beim Sync) | `playdate.network.http` (Playdate OS 2.7+), Port 443, TLS | Pairing / Login / Multipart-Upload zum Sync-Backend |
+| Netzwerk (nur beim Sync) | `playdate.network.http` (Playdate OS 2.7+), Port 443, TLS; `post` fuer Pairing/Login/Upload, `get` mit `X-Session-Token`-Header fuer den Download (Spec 012) | Sync in beide Richtungen mit dem Backend |
 | Assets im Bundle | `images/*` (Launcher, Basistiles) | Startgrafik und Basis-Tiles 1..3 |
-| Lokaler Browser (Importer, eingefroren) | HTML/CSS/JS unter `Tools/Importer/` | Offline-PNG-Import in Pulp-JSON — separates Werkzeug, keine Runtime-Kopplung |
+| Browser (Import-Seite, Spec 012) | HTML/JS vom Backend (`/import`, Cropper.js 1.6.2 lokal, `dither.js`), `multipart/form-data` an `POST /import` | Zuschnitt + Dithering im Browser, Zerlegen/Speichern auf dem Server |
 
 Anzeige und Daten fallen zusammen: Runtime **und** Persistenz arbeiten nativ
 auf 400x240 mit 16x16-Tiles (25x15-Raster). Der fruehere duale
@@ -81,5 +81,6 @@ entfallen.
 | Riskante Operation zuruecknehmen | Schuettelgeste -> `ShakeDetector` -> `UndoPrompt` -> `EditorRoom:undoLast` (Spec 011) |
 | Speichern | `EditorRoom` „save + exit" -> `ImageStoreCodec.newSaveOperation` (Coroutine): dedup. `sheet.pdi` + `frames.json` v1.1 + `preview.pdi`, dann `saves/index` |
 | Laden | `ImageStoreCodec.newLoadOperation` (Coroutine): Sheet-Slicing + `hashIndex`-Aufbau; v1.0/v1.1 strukturbasiert erkannt, jeder Frame auf 3 Ebenen aufgefuellt |
-| Bild ins Web synchronisieren | `SelectionRoom` (Kurbel im Uhrzeigersinn >= 720°) -> `SyncService`: `playdate.network.http` an `www.hans-dither.de` (`/pair` -> `/login` -> Multipart `/upload`), danach QR+PIN-Ergebnisscreen |
-| PNG als Room importieren (historisch) | `Tools/Importer/app.js` — Offline-Werkzeug, erzeugt Pulp-JSON; nicht im v0.3.0-Pfad (Kap. 11, R-14) |
+| Bild ins Web hochladen | `SelectionRoom` (Kurbel vorwaerts, +720°) -> `SyncService`: `playdate.network.http` an `www.hans-dither.de` (`/pair` -> `/login` -> Multipart `/upload`), danach QR+PIN-Ergebnisscreen; Hash der Antwort als Sync-Record |
+| Bilder aus dem Web holen (Spec 012) | `SelectionRoom` (Kurbel rueckwaerts, -720°) -> `SyncService`: Login -> `GET /sync/images` -> Liste NEW/UPDATED -> `GET /sync/sheet|frames/{id}` -> Staging + Lader-Pruefung -> `saves/<id>/` (Kopie bei ungesicherten Aenderungen) -> Vorschau -> Index |
+| Eigenes Foto importieren (Spec 012) | Browser `/import` (Cropper.js, `dither.js`) -> `POST /import` -> `ImageImport` + `TileSlicer` + `PdiEncoder` -> `UploadHandler::persistImport` |

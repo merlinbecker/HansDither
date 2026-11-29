@@ -350,3 +350,106 @@ rm -rf uploads/test-device-001 uploads/ratelimit-test
 
 Wenn alle Haken gesetzt sind, ist das Backend bereit für die Playdate-Anbindung
 (Spec 004: Upload-Flow vom Gerät).
+
+---
+
+## 10. Spec 012: Geräte-Sync-API (`/sync/*`)
+
+Automatisch (ohne Datenbank, in der CI): `php backend/tests/run_tests.php`
+prüft PDI-Encoder/-Parser (Round-Trip), Tile-Zerlegung/Dedup,
+Ebenen-Komposition, Validierung v1.0/v1.1, Import und die `/sync`-Logik mit
+Fakes; `node backend/tests/dither_test.js` den Dithering-Kern. Gegen das
+deployte Backend (nach `./deploy.sh`, neue Rewrite-Regeln!):
+
+### 10.1 Liste
+
+```bash
+curl -s -H "X-Session-Token: $TOKEN" "$BASE/sync/images" | python3 -m json.tool
+```
+
+**Erwartung:** `images[]` mit `id`, `client_image_id`, `name`, `frame_count`,
+`hash` (40 Hex), `last_edited` (Unix-Zeit). Ohne Header → `401`.
+
+### 10.2 Dateien
+
+```bash
+curl -s -H "X-Session-Token: $TOKEN" -o dl.pdi  "$BASE/sync/sheet/$IMAGE_ID"
+curl -s -H "X-Session-Token: $TOKEN" -o dl.json "$BASE/sync/frames/$IMAGE_ID"
+cmp dl.pdi sheet.pdi && cmp dl.json frames.json && echo "bytegleich"
+curl -s -o /dev/null -w "%{http_code}\n" -H "X-Session-Token: $TOKEN" "$BASE/sync/sheet/kaputt"   # 400
+curl -s -o /dev/null -w "%{http_code}\n" "$BASE/download/pdi/$IMAGE_ID?token=$TOKEN"              # weiterhin 410
+```
+
+### 10.3 Upload-Hash und Konflikt-Test für das Gerät
+
+```bash
+# Upload liefert jetzt "hash" (S-04) — gleicher Wert wie in /sync/images
+curl -s -X POST "$BASE/upload.php" -H "X-Session-Token: $TOKEN" \
+  -F "uid=$UID_TEST" -F "image_id=meinbild" -F "pdi=@sheet.pdi" -F "json=@frames.json"
+
+# Geänderten Stand unter derselben image_id hochladen (für quickstart.md Q8/Q9):
+python3 - <<'PY'
+import json; d = json.load(open("frames.json")); d["frames"][0][5] = 2
+json.dump(d, open("frames2.json", "w"))
+PY
+curl -s -X POST "$BASE/upload.php" -H "X-Session-Token: $TOKEN" \
+  -F "uid=$UID_TEST" -F "image_id=meinbild" -F "pdi=@sheet.pdi" -F "json=@frames2.json"
+```
+
+Für den Gerätetest die UID/PIN des Geräts verwenden (Simulator-Taste `4`
+schreibt beide ins Log), `image_id` = lokaler Bildname.
+
+### 10.4 frames.json v1.1 (Gerätformat seit Spec 010)
+
+```bash
+python3 - <<'PY'
+import json
+pos = [1]*375; pos[0] = 3
+up = [0]*375; up[1] = 2
+json.dump({"version": "1.1", "name": "v11", "gridWidth": 25, "gridHeight": 15, "tileCount": 3,
+           "frames": [{"frameIndex": 0, "duration": 100, "layers": [
+               {"layerIndex": 0, "name": "Layer 1", "positions": pos, "visible": True},
+               {"layerIndex": 1, "name": "Layer 2", "positions": up, "visible": True}]}]},
+          open("frames-v11.json", "w"))
+PY
+curl -s -w "\nHTTP %{http_code}\n" -X POST "$BASE/upload.php" -H "X-Session-Token: $TOKEN" \
+  -F "uid=$UID_TEST" -F "image_id=v11" -F "pdi=@sheet.pdi" -F "json=@frames-v11.json"
+```
+
+**Erwartung:** `201` (vor Spec 012: `400 frames[0] hat 3 statt 375 Werte`);
+das PNG zeigt oben links Schachbrett + schwarzes Tile der Ebene 2.
+
+---
+
+## 11. Spec 012: Bild-Import (`/import`)
+
+Im Browser: anmelden → „+ Bild importieren“ → Foto wählen, Ausschnitt
+verschieben/zoomen, Verfahren wechseln (Vorschau reagiert sofort),
+speichern → Liste zeigt das Projekt; Tilemap-PNG enthält nur eindeutige
+Tiles.
+
+Per curl (beliebiges 400×240-PNG, z. B. `out.png` aus Abschnitt 6):
+
+```bash
+curl -s -w "\nHTTP %{http_code}\n" -X POST "$BASE/import" -H "X-Session-Token: $TOKEN" \
+  -F "uid=$UID_TEST" -F "name=Mein Foto" -F "image=@out.png;type=image/png"
+# -> 201 {"client_image_id":"mein-foto","tile_count":…,"hash":…}; zweiter Aufruf -> "mein-foto-2"
+
+# Fehlerfälle
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "$BASE/import" -H "X-Session-Token: $TOKEN" \
+  -F "uid=$UID_TEST" -F "name=x" -F "image=@sheet.pdi"            # 400 kein PNG
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "$BASE/import" \
+  -F "uid=$UID_TEST" -F "name=x" -F "image=@out.png"              # 401 ohne Token
+```
+
+**Erwartung:** Bei 12 vorhandenen Projekten → `403`; Datei > 300 KB → `413`;
+falsche Maße → `400`.
+
+| # | Test | Erwartung | OK |
+|---|------|-----------|----|
+| 10 | `/sync/images` mit/ohne Token | 200 mit `hash` / 401 | ☐ |
+| 10 | `/sync/sheet` + `/sync/frames` | bytegleich zum Upload | ☐ |
+| 10 | Upload-Antwort | enthält `hash` | ☐ |
+| 10 | v1.1-Upload | 201, PNG korrekt komponiert | ☐ |
+| 11 | Import im Browser | Projekt in der Liste, eindeutige Tiles | ☐ |
+| 11 | Import-Fehlerfälle | 400/401/403/413 | ☐ |

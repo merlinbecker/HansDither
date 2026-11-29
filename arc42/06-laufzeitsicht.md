@@ -125,7 +125,7 @@ Ergebnis: Verlassen und Beenden speichern automatisch; der Auswahlscreen zeigt d
 - Defekte frames.json beim Laden: Frames falscher Laenge werden verworfen (ohne Luecken in der Frame-Liste); sind alle Frames defekt, wird ein weisser Leerframe erzeugt — der Editor setzt frames[1] voraus.
 - Navigation im SelectionRoom ausserhalb vorhandener Eintraege: Selektion klemmt am letzten Eintrag (kein Fehler, kein Leerlauf).
 
-## 6.7 Szenario: Offline-Import PNG (Tools/Importer, historisch)
+## 6.7 Szenario: Offline-Import PNG (Tools/Importer, historisch — seit Spec 012 abgeloest, siehe 6.20)
 
 Das Browser-Tool importiert PNGs in Pulp-JSON-Dokumente (v0.2-Format) und ist mit dem v0.3.0-Speicherformat nicht kompatibel (R-14). Der Ablauf bleibt dokumentiert, weil das Tool weiterhin im Repository liegt: JSON laden -> PNG normalisieren (200x120) -> 8x8-Slicing + FNV-1a-Dedupe -> neuer Room -> Export als neue Datei.
 
@@ -648,3 +648,45 @@ Persistenz unveraendert (v1.1).
 
 **Ergebnis (SC-008):** In keiner Cursorposition verdeckt ein passives
 Overlay-Element die Cursor-Zelle; keine zwei Elemente ueberzeichnen sich.
+
+## 6.19 Szenario: Kurbel rueckwaerts — Bild vom Backend aufs Geraet (Spec 012, ADR-050/051/054)
+
+```mermaid
+sequenceDiagram
+    participant U as Nutzer
+    participant S as SelectionRoom
+    participant Y as SyncService
+    participant B as Backend
+    participant C as ImageStoreCodec
+    U->>S: Kurbel rueckwaerts (getCrankChange < 0)
+    S->>S: acc -= |change| (Anzeige ab 15°: Ring + Pfeil runter + DOWNLOAD)
+    S->>Y: acc <= -720 -> startDownload()
+    Y->>B: POST /login (ggf. /pair + Retry)
+    B-->>Y: session_token
+    Y->>B: GET /sync/images (X-Session-Token)
+    B-->>Y: [{id, client_image_id, name, hash, ...}]
+    Y->>Y: classifyRemote (NEW / UPDATED, aktuelle entfallen)
+    Y-->>U: Liste (A waehlt, B schliesst)
+    U->>Y: A
+    Y->>B: GET /sync/sheet/{id}, GET /sync/frames/{id}
+    B-->>Y: PDI-Bytes, JSON
+    Y->>Y: Staging saves/_incoming schreiben
+    Y->>C: newLoadOperation("_incoming") (Validierung)
+    C-->>Y: imageData
+    Y->>Y: resolveTarget: ersetzen oder <name>-copy
+    Y->>C: createPreviewFromFrame, updateIndexAfterSave (zuletzt)
+    Y->>Y: Sync-Record {hash, lastEdited}
+    Y-->>U: "Downloaded: <name>" (B -> Raster neu, Bild selektiert)
+```
+
+Fehlerpfade: Netzwerk/429/Pairing wie Upload (6.8); 401 beim Dateiabruf -> genau ein Re-Login; ungueltige Daten (kein PDI-Magic, kein `frames`, Lader scheitert) -> Staging geloescht, kein Index-Eintrag, Meldung „Download failed: invalid data“.
+
+## 6.20 Szenario: Eigenes Foto im Browser importieren (Spec 012, ADR-052/053)
+
+1. Nutzer meldet sich auf `/` mit UID + PIN an und folgt „+ Bild importieren“ (`GET /import`, Token-Pruefung wie `/images`).
+2. Foto wird lokal per `FileReader` als data:-URL geladen (verlaesst den Browser nicht); Cropper.js bietet einen 5:3-Ausschnitt (verschieben, zoomen).
+3. Bei jeder Aenderung (rAF-gedrosselt): `getCroppedCanvas(400x240)` -> `HansDither.toGray` (Helligkeit/Kontrast) -> `dither()` -> 1-Bit-Vorschau + Anzahl eindeutiger Tiles.
+4. „Speichern“: Vorschau-Canvas als PNG per `fetch` an `POST /import` (uid, token, name, image).
+5. Server: Token/UID -> `validatePngUpload` (≤ 300 KB, PNG-Signatur, finfo `image/png`, `getimagesize` 400x240) -> `decodeToRows` (Luminanz < 128 -> schwarz) -> `UploadHandler::persistImport`: Transaktion + Row-Lock, freie ID (`name`, `name-2`, …), Limit 12 -> `TileSlicer` + `PdiEncoder` schreiben `uploads/<uid>/<id>.pdi|.json` -> Commit -> `201 {client_image_id, tile_count, hash}`.
+6. Browser leitet auf `/images?...&import=ok`; auf dem Geraet holt 6.19 das Bild.
+

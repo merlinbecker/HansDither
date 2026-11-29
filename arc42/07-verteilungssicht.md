@@ -4,8 +4,8 @@
 
 Hans Dither besteht aus zwei unabhaengig deploybaren Teilen: dem
 **Playdate-Client** (Kern, laeuft vollstaendig offline) und einem
-**optionalen Sync-Backend** (PHP/MySQL), das nur beim Bild-Upload
-kontaktiert wird.
+**optionalen Sync-Backend** (PHP/MySQL), das nur bei der Kurbel-Sync-Geste
+(Upload vorwaerts, Download rueckwaerts, Spec 012) kontaktiert wird.
 
 | Infrastrukturelement | Rolle |
 |---|---|
@@ -13,19 +13,21 @@ kontaktiert wird.
 | `.pdx` Bundle | Lua-Quellen (`Source/`), Bildassets (`images/`), `pdxinfo` |
 | Lokaler Datastore | Persistente Bilder + Previews unter `saves/` |
 | Sync-Backend (`www.hans-dither.de`) | Shared Hosting (all-inkl.com): PHP + MySQL; nimmt Pairing/Login/Upload entgegen, rendert PNG/GIF on-demand, liefert eine Ansichts-Webseite je UID |
-| Lokaler Browser (Importer, eingefroren) | Offline-PNG-Importtool unter `Tools/Importer/` — kein Laufzeitbezug, historisch (Kap. 11, R-14) |
+| Browser (Import-Seite) | Laedt `/import` vom Sync-Backend (Cropper.js 1.6.2 lokal unter `assets/vendor/`, `dither.js`); ersetzt das entfernte `Tools/Importer/` (Spec 012) |
+| GitHub Actions (CI, Spec 012) | `.github/workflows/ci.yml`: Lua 5.4 Headless-Tests, PHP 8.1/8.3 Lint + datenbankfreie Tests, node-Syntax + Dither-Tests bei jedem Push — **kein Deployment** (ADR-055) |
 
 ### Verbindungskanaele
 - Client <-> Display/Input/Sensor: Playdate SDK API
 - Client <-> Datastore/Dateisystem: `playdate.datastore` und `playdate.file`
-- Client <-> Sync-Backend: HTTPS (`playdate.network.http`, Port 443) — nur bei der Kurbel-Sync-Geste
-- Browser-Importer <-> lokale Dateien: File-Upload/Download (PNG rein, JSON raus)
+- Client <-> Sync-Backend: HTTPS (`playdate.network.http`, Port 443) — nur bei der Kurbel-Sync-Geste (POST fuer Upload, GET `/sync/*` fuer Download)
+- Browser <-> Sync-Backend: HTTPS, Import-Seite + `POST /import` (geditherte PNG, ≤ 300 KB)
 
 ## 7.2 Umgebungen
 
 | Umgebung | Zweck |
 |---|---|
 | Entwicklungsumgebung (VS Code + Playdate SDK) | Codierung, `pdc`-Build, `lua tests/headless_tests.lua` |
+| CI (GitHub Actions, seit Spec 012) | Automatischer Testlauf je Push: Headless-Tests, `php -l` + `backend/tests/run_tests.php`, `node --check` + `backend/tests/dither_test.js`; kein `pdc` (SDK nicht auf Runnern) |
 | Playdate Simulator | Schneller Funktions- und UI-Test ohne Hardwaretransfer |
 | Physische Playdate | Zielplattform fuer reale Bedienung mit Crank, Buttons und Schuettelgeste |
 | Backend: lokal / Staging | PHP-Built-in-Server bzw. Test-Vhost (siehe `backend/TESTING.md`) |
@@ -41,8 +43,9 @@ kontaktiert wird.
 | `images/*` | Bundle-Asset, zur Laufzeit als imagetable/image geladen |
 | `saves/*` | Laufzeitpersistenz im Datastore |
 | `backend/` (index.php, `includes/`, `public/`, `sql/migrations/`) | PHP-Anwendung auf dem Shared Hosting; Schema-Migrationen unter `backend/sql/migrations/` |
-| `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | SFTP-Deployment des Backends nach all-inkl.com; Secrets ausschliesslich lokal (`.deploy.env.example` als Vorlage) |
-| `Tools/Importer/*` | Separates lokales Browser-Werkzeug, ausserhalb beider Deployments |
+| `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | SFTP-Deployment des Backends nach all-inkl.com; Secrets ausschliesslich lokal (`.deploy.env.example` als Vorlage). Erzeugt seit Spec 012 zusaetzlich die Rewrite-Regeln `^sync/images$`, `^sync/(sheet|frames)/…$` -> `public/sync.php` und `^import$` -> `public/import.php`; `assets/vendor/` wird mit hochgeladen. Manuell vom Nutzer ausgefuehrt |
+| `backend/assets/vendor/cropperjs-1.6.2/` | Drittbibliothek (MIT), lokal ausgeliefert, weil die CSP `script-src 'self'` erzwingt |
+| `.github/workflows/ci.yml` | CI auf GitHub-Runnern (ubuntu-latest) |
 
 ## 7.4 Qualitaets-/Leistungsmerkmale der Verteilung
 
@@ -59,3 +62,10 @@ Client-UI-/Room-Umstrukturierung: keine Aenderung an Build (`pdc`),
 Paketierung (`Hans Dither.pdx`), Backend oder Deployment. **N/A.**
 Re-Evaluations-Trigger: falls Frame-Room- oder Overlay-Zustand je persistiert
 oder extern konfiguriert wuerde.
+
+## Spec 012 — Sync in beide Richtungen, Import, CI
+
+- Neue Routen werden **nur** ueber die von `deploy.sh` generierte `.htaccess` aktiv; nach dem Merge muss der Nutzer `./deploy.sh` ausfuehren. Keine DB-Migration (Hash und Name werden aus den Dateien abgeleitet).
+- Die CI ist der Testlauf des Bau-Servers (dort gibt es weder Lua noch PHP noch das Playdate-SDK). Der `pdc`-Build bleibt ein lokaler Schritt (Constitution V Gate 2).
+- **Idee (nicht umgesetzt):** ein spaeteres Deployment per CI (z. B. manuell ausgeloester Workflow mit Secrets im GitHub-Environment) — siehe Kap. 11, T-B4. Bewusst nicht Teil von Spec 012: das Deployment schreibt auf Produktion und braucht Zugangsdaten.
+

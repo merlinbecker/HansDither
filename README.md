@@ -22,6 +22,22 @@ My first project using Pulp, Panic’s low-code editor for Playdate, was more th
 
 ---
 
+## Current version (0.4, Lua SDK)
+
+Hans Dither has been rewritten with the Playdate Lua SDK (native PDI tilemaps,
+16×16 tiles, layers, animation frames). Controls: see [STEUERUNG.md](STEUERUNG.md)
+(German). Architecture: [arc42/](arc42/).
+
+**Cloud sync with the crank** (selection screen): crank **forward** two turns
+to upload the selected image to [hans-dither.de](https://www.hans-dither.de),
+crank **backward** two turns to download images from there. On the website you
+can also **import your own photo**: pick a 5:3 crop, choose a dithering method
+(Floyd–Steinberg, Atkinson, Bayer, threshold) with live preview, save — then
+download it on the Playdate and refine it.
+
+Third-party: [Cropper.js](https://github.com/fengyuanchen/cropperjs) 1.6.2 (MIT)
+in `backend/assets/vendor/`.
+
 ## Download & More Info
 
 [Hans Dither on itch.io](https://merlinbecker.itch.io/hans-dither)
