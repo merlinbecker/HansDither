@@ -297,3 +297,10 @@ Kurbel-Gesten.
 - **Jobs statt Modals**: `SyncService:isBusy()` sperrt nichts; nur `isModal()` (Download-Liste, Code-Screen) bindet die Eingabe. Jobs laufen nacheinander, auch im Editor (`main.lua` tickt). UI-Rueckmeldung ueber Fortschrittszeile und Hinweise (Dauer ab erstem Anzeigen).
 - **Abgeleiteter Sync-Status** je lokalem Bild aus Sync-Record (`hash`, `lastEdited`), Index-`lastEdited` und Server-Hash (`localSyncStatus`); Server-Liste nur im Speicher, `stateVersion` signalisiert Neuaufbau.
 - **Schutz des offenen Bildes**: Downloads ersetzen nie das im Editor geladene Bild (Kopie); Uploads lesen ihre Dateien beim Start.
+
+## 8.14 Sitzung, Verbindungen und Messung beim Sync (Spec 017, AD-062/063)
+
+- **Session-Token** nur im RAM (`SyncService`), an die UID gebunden, 25 min (Spielzeit und Wanduhr); nie in `sync/state`, nie im Log. 401 → genau ein Re-Login und eine Wiederholung. Neustart oder Entwickler-Taste „0“ verwirft es.
+- **Verbindung je Job** (`KEEP_ALIVE`): ein `playdate.network.http`-Objekt fuer alle Backend-Requests eines Jobs und eines direkt folgenden; geschlossen, sobald die Queue leer ist oder ein Job abstuerzt. Die Entwickler-Sonde gegen example.com nutzt nie die Backend-Verbindung.
+- **Messzeilen**: `SYNC-HTTP` je Request, `SYNC-TIMING` je Job, Format in `specs/017-sync-beschleunigen/contracts/sync-timing.md`; holen ueber die Simulator-Konsole (Geraet per USB: blaue Zeilen).
+- **Geheimnisse in Logs**: PIN und Token nie, UID nur `..` + letzte 4 Zeichen (`maskUid`); gilt fuer alle `SyncService`-Zeilen. Headless-Test prueft das.

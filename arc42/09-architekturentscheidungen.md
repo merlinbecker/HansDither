@@ -364,3 +364,17 @@
 - Entscheidung: Eigener Workflow `.github/workflows/pdx-build.yml` mit drei Jobs: `build` (SDK 3.1.2 per `curl` + `sha256sum -c` nach `$RUNNER_TEMP`, `pdc Source "Hans Dither.pdx"`, ZIP, `upload-artifact` mit `archive: false`), `verify` (laedt das Artefakt wie ein Nutzer und prueft: kein ZIP im ZIP, nur `Hans Dither.pdx/`, keine SDK-Dateien), `release` (nur Tags `v*`, einziger Job mit `contents: write`, `gh release upload --clobber`). Kein `actions/cache`, keine Fremd-Action fuer das SDK, Actions per Commit-SHA gepinnt, PRs aus Forks bauen nicht.
 - Begruendung: SDK-Lizenz 1.0 erlaubt Installation und Nutzung zum Bau eigener Spiele, verbietet aber jede Weitergabe; im oeffentlichen Repo ist der Actions-Cache fuer jeden PR-Autor lesbar. `pd-rs/get-playdate-sdk` cached per Default und installiert eine nicht benoetigte ARM-Toolchain.
 - Konsequenz: T-B5 erledigt; je Lauf ca. 34 MB Download von Panic. SDK-Update = `SDK_VERSION` + `SDK_SHA256` aendern. Risiko R-016a (Kap. 11). Details in [ADR-061](adr/ADR-061-pdx-Build-in-der-CI.md).
+
+## 9.51 AD-062: Session-Token im Speicher, eine Verbindung je Sync-Job (Spec 017)
+
+- Status: umgesetzt (Spec 017), Gerätetest offen
+- Entscheidung: Token aus `/login` nur im RAM, an die UID gebunden, 25 min (Spielzeit und Wanduhr); Login nur ohne gueltiges Token oder nach 401 (genau ein Re-Login + Wiederholung, T022 bleibt). Alle Backend-Requests eines Jobs ueber eine Verbindung mit `setKeepAlive(true)`, Weitergabe an den direkt folgenden Job, Schliessen bei leerer Queue; Neuaufbau nach `connectionClosed`, einmalige Wiederholung nach Fehler auf wiederverwendeter Verbindung. Schalter `TOKEN_CACHE`/`KEEP_ALIVE`.
+- Begruendung: Messung: Login inkl. bcrypt und TLS-Aufbau sind der Grossteil der Zeit; SDK erlaubt Folge-Requests auf derselben Verbindung (Inside Playdate 7.24).
+- Konsequenz: R-43 erledigt; R-49 bis R-51. Details in [ADR-062](adr/ADR-062-Session-Token-Cache-und-Verbindung-je-Job.md).
+
+## 9.52 AD-063: WLAN vorwaermen, Messzeilen SYNC-HTTP/SYNC-TIMING ohne Geheimnisse (Spec 017)
+
+- Status: umgesetzt (Spec 017)
+- Entscheidung: `playdate.network.setEnabled(true, cb)` beim Betreten des Auswahlscreens (nur verknuepft, 20 s Drossel, im naechsten `tick()`); je Request `SYNC-HTTP`, je Job `SYNC-TIMING`; UID in Logs nur `..` + letzte 4 Zeichen, PIN/Token nie.
+- Begruendung: AP-Verbindung kann laut SDK ueber 10 s dauern; Gerätezahlen sind Grundlage fuer Spec 017 US2 und muessen weitergegeben werden koennen.
+- Konsequenz: R-52 (Radio bis 30 s an). Details in [ADR-063](adr/ADR-063-WLAN-vorwaermen-und-Messzeilen.md).

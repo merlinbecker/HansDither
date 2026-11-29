@@ -52,7 +52,7 @@ Phase B (US2, nur vorbereitet): Contract-Entwurf `GET /sync/bundle/{id}` und ETa
 | Entscheidungen (Kap. 9) | ADR-062, ADR-063 |
 | Qualität (Kap. 10) | Effizienz-Szenario (Requests/Verbindungen je Vorgang) |
 | Risiken (Kap. 11) | neue Einträge R-49 … R-52 |
-| Deployment (Kap. 7) | N/A — kein Backend-Deploy (US1); US2 Open (Concierge/Nutzer, Auslöser: SYNC-TIMING > 1 s) |
+| Deployment (Kap. 7) | N/A — kein Backend-Deploy (US1); US2 Open (Projektinhaber, Auslöser: SYNC-TIMING > 1 s) |
 | Sicherheit | Token nur RAM, UID-gebunden, nie Log; UID maskiert; Test |
 
 ## Phasen

@@ -32,4 +32,4 @@ Vorbereitung: Build 46 (Titelbildschirm zeigt die Build-Zeile), Gerät verknüpf
 7. [ ] **Offline**: WLAN aus, Upload → Hinweis `Network error - try again later`, `SYNC-HTTP … status=ERR`, `SYNC-TIMING upload: … ok=false`; Bedienung frei.
 8. [ ] **Vorwärmen**: verknüpft, App frisch starten: kein Dialog, keine Wartezeit; nicht verknüpft (Simulator-Taste „0“): `wifi=off` beim ersten Sync.
 9. [ ] **Gefühlt**: Upload, Download und Abgleich sind spürbar schneller als Build 45; UI wie bisher (Fortschrittszeile, Hinweise, Code-Screen).
-10. [ ] **Zurückschicken**: die `SYNC-`-Zeilen aus 1–4 und 7 an den Concierge. Zeigt `conn=reused` keine Verbesserung (gleiche ms wie `new`) oder hängt ein Request lange, Rückmeldung — Notbremse `SyncService.KEEP_ALIVE = false`.
+10. [ ] **Zurückschicken**: die `SYNC-`-Zeilen aus 1–4 und 7 kopieren und zurückmelden. Zeigt `conn=reused` keine Verbesserung (gleiche ms wie `new`) oder hängt ein Request lange, Rückmeldung — Notbremse `SyncService.KEEP_ALIVE = false`.

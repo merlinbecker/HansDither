@@ -1,6 +1,6 @@
 # Feature Specification: Sync beschleunigen
 
-**Feature Branch**: `017-sync-beschleunigen` (von `main`, PR nach `main` durch den Concierge)
+**Feature Branch**: `017-sync-beschleunigen` (von `main`, PR nach `main`)
 
 **Created**: 2026-11-29
 
