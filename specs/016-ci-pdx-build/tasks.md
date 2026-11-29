@@ -29,6 +29,8 @@
 - [x] T010 [P] `arc42/07-verteilungssicht.md` (CI baut pdx) und `arc42/11-risiken-und-technische-schulden.md` (T-B5 erledigt, neues Risiko SDK-Quelle/Lizenz)
 - [x] T011 Kopfkommentar von `.github/workflows/ci.yml` auf pdx-build.yml verweisen lassen (Jobs unverändert, FR-009)
 - [ ] T012 Commit, Push, PR gegen `main`; Lauf beobachten, Fehler beheben bis Artefakt vorhanden (SC-001, Q1)
+  - Push-Lauf 46266010006 grün (build + verify), Artefakt `HansDither-9af7818.pdx.zip`, 183 KB, nur `Hans Dither.pdx/`. Erster Lauf scheiterte im verify-Job (download-artifact entpackte das ZIP), behoben mit `skip-decompress: true`.
+  - **Offen (Nutzer)**: PR anlegen. Das PAT des Bau-Servers darf keine Pull Requests erstellen (`createPullRequest` verweigert). Owner: Nutzer; Trigger: PAT-Freigabe „Pull requests: write“ oder PR per Hand.
 
 ## Abhängigkeiten
 
