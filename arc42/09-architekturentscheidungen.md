@@ -392,3 +392,10 @@
 - Entscheidung: Cropper.js 1.6.2 unveraendert aus dem geprueften npm-Tarball unter `backend/assets/vendor/` eingecheckt (`.gitignore`-Ausnahme); `deploy.sh` mit `ASSET_DIRS` inkl. `assets/vendor`, Abbruch bei fehlenden referenzierten Assets, MIME fuer `.js`/`.css`, Nachpruefung der Cropper-URLs; CI prueft Referenzen gegen Repo, `ASSET_DIRS` und Deploy-Workflow.
 - Begruendung: Die Composer-Regel `vendor/` liess die Dateien aus Spec 012 nie ins Repo; `/import` lieferte 404, ohne dass ein Test anschlug.
 - Konsequenz: R-39 praezisiert; Fremdcode-Updates nur per Spec mit neuen Pruefsummen. Details in [ADR-065](adr/ADR-065-Vendor-Assets-im-Repo-und-Deploy-Pruefung.md).
+
+## 9.55 AD-066: Ausschnitt groesser als das Bild, Fuellung im Browser (Spec 020)
+
+- Status: umgesetzt (Spec 020), Browser-Pruefung nach dem naechsten Backend-Deployment offen
+- Entscheidung: `/import` mit Cropper.js `viewMode 0`, festem 5:3-Rahmen und Zoom-Untergrenze per Event `zoom` (halbe Einpassen-Groesse); Knoepfe Einpassen/Fuellen/Zuruecksetzen; Fuellfarbe Weiss/Schwarz wird nach dem Dithern hart gesetzt. Zeichnen und Geometrie im Browser (`dither.js`), Server und `POST /import` unveraendert; Paritaet per CI-Test (node-Ausgabe → PNG → `decodeToRows`/`buildProject`).
+- Begruendung: `viewMode 1` hielt den Rahmen im Bild, Hochformat passte nie ganz hinein. Die Vorschau ist das Upload-Bild; Crop-Koordinaten oder Fuellfarbe an den Server haetten keine Wirkung bzw. erzwaengen einen zweiten Dither-Pfad.
+- Konsequenz: neues R-53 (Glaettung beim Zeichnen browserabhaengig, akzeptiert). Details in [ADR-066](adr/ADR-066-Import-Ausschnitt-groesser-als-Bild-Fuellung.md).

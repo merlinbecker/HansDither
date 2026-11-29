@@ -110,6 +110,7 @@ Nutzen: Die haeufigste Crash-Klasse wird vor dem Simulator-Lauf gefangen; Regres
 - **Dedup wie auf dem Geraet:** FNV-1a (32 Bit, Offset 0x811c9dc5) ueber die Pixelklassen + Inhaltsvergleich gegen Kollisionen; Tile 1 = weiss, Tile 2 = schwarz immer vorhanden, weitere Tiles in Reihenfolge des ersten Vorkommens. Ergebnis wird vor dem Speichern gegen das `frames.json`-Schema geprueft (Selbsttest).
 - **Kein Ueberschreiben:** Importe sind immer Neuanlagen; Namenskollisionen bekommen unter Row-Lock ein Suffix `-2…` (ADR-033-Muster).
 - **Formatbeleg:** Round-Trip Encoder -> `PdiParser` -> `FrameComposer` == Eingabebild (PHP-Tests, CI).
+- **Ausschnitt groesser als das Bild (Spec 020, ADR-066):** Cropper.js `viewMode 0`, fester 5:3-Rahmen, das Bild wird dahinter bewegt; Untergrenze des Zooms = halbe Einpassen-Groesse (Event `zoom`). Der Browser zeichnet den Ausschnitt selbst (`HansDither.placement`, negative x/y und Breite > Bild erlaubt) und setzt nach dem Dithern alle Pixel ausserhalb des Bildes hart auf die Fuellfarbe (`applyFill`, Weiss/Schwarz). Der Server bleibt unveraendert; ein CI-Test belegt, dass er die Vorschau bitgenau liest und dieselbe Tile-Zahl ermittelt.
 
 ## 8.11 Sync-Konsistenzkonzept (Spec 012, ADR-054)
 

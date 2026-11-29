@@ -360,6 +360,27 @@ rm -rf uploads/test-device-001 uploads/ratelimit-test
 
 ## Checkliste
 
+## 13. Spec 020: Ausschnitt einpassen, füllen, Füllfarbe (`/import`)
+
+Automatisch (lokal und CI):
+
+```bash
+node backend/tests/dither_test.js            # Geometrie (fitCrop, placement), Füllmaske, alle Verfahren
+node backend/tests/dither_test.js --parity   # nur JSON: 6 Paritätsfälle
+php backend/tests/run_tests.php              # Abschnitte „Spec 020“: eingepasstes Bild weiß/schwarz,
+                                             # Parität Vorschau/Server (ruft node; in der CI Pflicht)
+```
+
+Der Server bekommt weiterhin nur die fertige 1-Bit-Vorschau (keine
+Crop-Koordinaten, keine Füllfarbe); Parität heißt: Er liest bitgenau
+dieselben Pixel und zählt dieselben Tiles wie `dither.js`.
+
+Im Browser nach dem Deploy: Hochformatfoto → „Einpassen“ (ganzes Bild,
+Seiten rein weiß) → weiter herauszoomen (stoppt bei halber Einpassen-Größe)
+→ „Schwarz“, Regler und „invertieren“ verstellen (Fläche bleibt rein
+schwarz) → „Füllen“ → „Zurücksetzen“ → speichern; Projektbild zeigt dieselben
+Flächen. Details: `specs/020-import-einpassen/quickstart.md`.
+
 | # | Test | Erwartung | OK |
 |---|------|-----------|----|
 | 1 | Startseite / HTTPS-Redirect | 200 / 301 | ☐ |
@@ -508,3 +529,6 @@ erfasst wird.
 | 11 | Import-Fehlerfälle | 400/401/403/413 | ☐ |
 | 12 | Cropper.js-Dateien | 200, JS/CSS-MIME, sha256 passt | ☐ |
 | 12 | `/import` im Browser | keine Konsolenfehler, Zuschnittrahmen | ☐ |
+| 13 | Einpassen / weiter herauszoomen | ganzes Bild im Rahmen, Grenze bei halber Größe | ☐ |
+| 13 | Füllfarbe Weiß/Schwarz, Regler, invertieren | Fläche rein, Projekt = Vorschau | ☐ |
+| 13 | Füllen / Zurücksetzen | Rahmen voll / Startansicht + Weiß | ☐ |

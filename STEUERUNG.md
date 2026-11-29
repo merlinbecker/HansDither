@@ -292,7 +292,11 @@ schließt sie sofort, der Download läuft im Hintergrund; danach Hinweis
 `Downloaded: <name>` (bzw. `Downloaded as copy: …`), das Raster lädt neu und
 selektiert das geladene Bild. Eigene Fotos kommen über
 die Web-Seite „Bild importieren“ (www.hans-dither.de, nach dem Anmelden) auf
-den Server.
+den Server. Dort liegt ein fester 5:3-Rahmen über dem Foto: ziehen
+verschiebt, Mausrad/Zwei-Finger zoomen. **Einpassen** zeigt das ganze Foto
+(auch Hochformat), **Füllen** füllt den Rahmen, **Zurücksetzen** stellt die
+Startansicht her. Leere Fläche neben dem Bild wird rein **weiß** oder
+**schwarz** gespeichert (Auswahl „Füllfarbe“, Standard Weiß; Spec 020).
 
 ### Systemmenü
 
