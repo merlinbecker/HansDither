@@ -59,6 +59,12 @@ SyncService = {}
 local BACKEND_HOST = "www.hans-dither.de"
 local BACKEND_URL = "https://" .. BACKEND_HOST
 SyncService.SYNC_GESTURE_THRESHOLD_DEGREES = 720
+-- Spec 012: Gesten-Anzeige erst ab diesem Betrag (Wackeln laesst nichts aufblitzen)
+SyncService.GESTURE_VISIBLE_DEGREES = 15
+-- Spec 012: Download-Dateien werden erst hier abgelegt und mit dem regulaeren
+-- Lader geprueft, bevor sie das Zielbild ersetzen (FR-010). "_" kommt in
+-- sanitizeName()-IDs nie vor -> keine Kollision mit echten Bildern.
+SyncService.DOWNLOAD_STAGING_ID = "_incoming"
 
 -- ── Logging (Nutzer-Feedback: Ablauf im Simulator-Log nachvollziehen) ────
 --
@@ -80,6 +86,10 @@ local qrImage = nil
 local qrForUid = nil
 local qrPendingForUid = nil    -- uid, für die aktuell asynchron generiert wird
 
+-- Spec 012: Download-Liste, Ergebnis-Screen und Bibliotheks-Aenderung
+local downloadPicker = nil      -- { items = {...}, selected = n, top = n, token = "..." }
+local downloadResult = nil      -- { name = "...", id = "...", asCopy = bool }
+local libraryChangedId = nil    -- einmalig von SelectionRoom abgeholt (consumeLibraryChange)
 local statusMessage = nil      -- kurzzeitige Statusmeldung (z. B. Fehlertext)
 local statusUntilMs = nil
 
@@ -316,6 +326,12 @@ local function httpPostAndWait(path, headers, body, phaseLabel)
     return httpAndWait(BACKEND_HOST, path, headers, body, phaseLabel, "POST")
 end
 
+-- Spec 012: GET mit Session-Token-Header (contracts/sync-api.md) — SDK:
+-- http:get(path, headers) nimmt eine Key/Value-Tabelle als Header.
+local function httpGetAndWait(path, token, phaseLabel)
+    return httpAndWait(BACKEND_HOST, path, { ["X-Session-Token"] = token }, nil, phaseLabel, "GET")
+end
+
 -- ── Schritt A: Pair (contracts/sync-protocol.md Abschnitt 2) ─────────────
 --
 -- Registriert uid+pin autonom beim Backend — derselbe Endpunkt, den bisher
@@ -524,8 +540,11 @@ local function attemptUpload(imageId)
         logSync("upload: network error: %s", tostring(err))
         return { ok = false, reason = "network", detail = err }
     elseif status == 201 then
-        logSync("upload: ok")
-        return { ok = true }
+        -- Spec 012 S-04: Hash des gespeicherten Stands fuer den Sync-Record
+        local decoded = respBody and respBody ~= "" and json.decode(respBody) or nil
+        local hash = type(decoded) == "table" and decoded.hash or nil
+        logSync("upload: ok (hash=%s)", tostring(hash))
+        return { ok = true, hash = hash }
     elseif status == 401 then
         logSync("upload: token_expired (401)")
         return { ok = false, reason = "token_expired" }
@@ -619,6 +638,10 @@ function SyncService:draw()
     overlay:draw()
     if resultModalActive then
         SyncService:drawResultModal()
+    elseif downloadPicker then
+        SyncService:drawDownloadPicker()
+    elseif downloadResult then
+        SyncService:drawDownloadResult()
     end
 end
 
@@ -682,6 +705,11 @@ local function startUpload(imageId)
                 st.pendingUpload = nil
                 SyncService:saveState(st)
             end
+            -- Spec 012 FR-009: Server-Stand == lokaler Stand merken
+            if result.hash then
+                local entry = SyncService:findLocalEntry(imageId)
+                SyncService:recordSync(imageId, result.hash, entry and entry.lastEdited or nil)
+            end
             resultModalActive = true
         elseif result.reason == "locked" then
             showStatus("Too many attempts - wait 5 min", 5000)
@@ -728,6 +756,502 @@ function SyncService:startSync(imageId)
     SyncService:getQrImage(uid)
 
     startUpload(imageId)
+end
+
+-- ══ Spec 012: Download (Kurbel rueckwaerts) ═══════════════════════════════
+--
+-- Ablauf (contracts/sync-api.md): Login-Kette wie beim Upload -> GET
+-- /sync/images -> Klassifikation gegen Index + Sync-Record -> Liste (modal)
+-- -> A: GET /sync/sheet/{id} + /sync/frames/{id} -> im Staging-Ordner
+-- ablegen und mit dem regulaeren Lader pruefen -> Zielbild schreiben
+-- (Kopie bei ungesicherten lokalen Aenderungen) -> Vorschau -> Index ->
+-- Sync-Record -> Ergebnis-Screen.
+
+
+local PICKER_ROWS = 7
+
+-- ── Gesten-Zuordnung (contracts/device-gesture-ui.md G-02) ────────────────
+
+-- Grad (vorzeichenbehaftet) -> { direction, fraction } oder nil unterhalb
+-- der Anzeigeschwelle. Positiv = Uhrzeigersinn = Upload.
+function SyncService:gestureFromDegrees(degrees)
+    degrees = tonumber(degrees) or 0
+    if math.abs(degrees) < SyncService.GESTURE_VISIBLE_DEGREES then
+        return nil
+    end
+    local fraction = math.min(1, math.abs(degrees) / SyncService.SYNC_GESTURE_THRESHOLD_DEGREES)
+    return {
+        direction = degrees > 0 and "upload" or "download",
+        fraction = fraction,
+    }
+end
+
+-- Mittige Box: Fortschrittsring in Drehrichtung, Pfeil, Beschriftung.
+-- SDK: gfx.drawArc(x, y, r, startAngle, endAngle) — Winkel in Grad, 0 = 12 Uhr,
+-- im Uhrzeigersinn; gfx.fillTriangle / fillRect / drawCircleAtPoint.
+function SyncService:drawGesture(gesture)
+    if not gesture then return end
+    local boxW, boxH = 220, 76
+    local boxX, boxY = (400 - boxW) // 2, (240 - boxH) // 2
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRoundRect(boxX, boxY, boxW, boxH, 6)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setLineWidth(2)
+    gfx.drawRoundRect(boxX, boxY, boxW, boxH, 6)
+
+    local cx, cy, r = boxX + 40, boxY + boxH // 2, 24
+    gfx.setLineWidth(1)
+    gfx.drawCircleAtPoint(cx, cy, r)
+    local sweep = math.floor(360 * gesture.fraction)
+    gfx.setLineWidth(4)
+    if sweep > 0 then
+        if gesture.direction == "upload" then
+            gfx.drawArc(cx, cy, r, 0, sweep)
+        else
+            gfx.drawArc(cx, cy, r, 360 - sweep, 360)
+        end
+    end
+    gfx.setLineWidth(1)
+
+    -- Pfeil: Schaft + Spitze (hoch = Upload, runter = Download)
+    if gesture.direction == "upload" then
+        gfx.fillRect(cx - 3, cy - 2, 6, 12)
+        gfx.fillTriangle(cx, cy - 13, cx - 9, cy - 2, cx + 9, cy - 2)
+    else
+        gfx.fillRect(cx - 3, cy - 10, 6, 12)
+        gfx.fillTriangle(cx, cy + 13, cx - 9, cy + 2, cx + 9, cy + 2)
+    end
+
+    local textX = boxX + 78
+    local title = gesture.direction == "upload" and "UPLOAD" or "DOWNLOAD"
+    gfx.drawText("*" .. title .. "*", textX, boxY + 10)
+    gfx.drawText(string.format("%d%%", math.floor(gesture.fraction * 100)), textX, boxY + 30)
+    local hint = gesture.direction == "upload" and "crank fwd: send image" or "crank back: get images"
+    gfx.drawText(hint, textX, boxY + 50)
+end
+
+-- ── Lokaler Bestand + Sync-Record (data-model.md) ────────────────────────
+
+function SyncService:findLocalEntry(id)
+    local index = ImageStore.getIndex()
+    for _, img in ipairs((index and index.images) or {}) do
+        if img.id == id then
+            return img
+        end
+    end
+    return nil
+end
+
+function SyncService:getSyncRecords()
+    local st = SyncService:getState()
+    return st.images or {}
+end
+
+function SyncService:recordSync(id, hash, lastEdited)
+    if not id or not hash then return end
+    local st = SyncService:getState()
+    st.images = st.images or {}
+    st.images[id] = { hash = hash, lastEdited = lastEdited }
+    SyncService:saveState(st)
+end
+
+-- Ungesicherte Aenderungen = lokal vorhanden UND (nie synchronisiert ODER seit
+-- dem letzten Sync gespeichert). Konservativ: im Zweifel "ja" (-> Kopie).
+function SyncService:hasUnsyncedChanges(id)
+    local entry = SyncService:findLocalEntry(id)
+    if not entry then return false end
+    local record = SyncService:getSyncRecords()[id]
+    return record == nil or record.lastEdited ~= entry.lastEdited
+end
+
+-- Lokale Basis-ID eines Server-Projekts (Alt-Uploads ohne client_image_id:
+-- aus dem Namen abgeleitet).
+local function remoteBaseId(remote)
+    local raw = remote.client_image_id
+    if type(raw) ~= "string" or raw == "" then
+        raw = remote.name
+    end
+    return ImageStore.sanitizeName(type(raw) == "string" and raw or "download")
+end
+
+-- Zielbild bestimmen (FR-008): ersetzen nur ohne ungesicherte Aenderungen,
+-- sonst Kopie mit Auto-Suffix wie ImageStore.copyImage (-copy, -copy-1, ...).
+function SyncService:resolveTarget(remote)
+    local baseId = remoteBaseId(remote)
+    local name = (type(remote.name) == "string" and remote.name ~= "") and remote.name or baseId
+    if not SyncService:findLocalEntry(baseId) then
+        return { id = baseId, name = name, asCopy = false }
+    end
+    if not SyncService:hasUnsyncedChanges(baseId) then
+        return { id = baseId, name = name, asCopy = false }
+    end
+    local copyName = name .. "-copy"
+    local copyId = ImageStore.sanitizeName(copyName)
+    local suffix = 1
+    while ImageStore.isIdTaken(copyId) do
+        copyName = name .. "-copy-" .. suffix
+        copyId = ImageStore.sanitizeName(copyName)
+        suffix = suffix + 1
+    end
+    return { id = copyId, name = copyName, asCopy = true }
+end
+
+-- Nur Neues/Geaendertes anbieten (FR-006): lokal fehlend -> "new", Hash weicht
+-- vom Sync-Record ab -> "updated"; gleicher Hash -> aktuell, nicht gelistet.
+function SyncService:classifyRemote(remoteImages)
+    local records = SyncService:getSyncRecords()
+    local candidates = {}
+    for _, remote in ipairs(remoteImages or {}) do
+        if type(remote) == "table" and type(remote.id) == "string" and type(remote.hash) == "string" then
+            local baseId = remoteBaseId(remote)
+            local status = nil
+            if not SyncService:findLocalEntry(baseId) then
+                status = "new"
+            elseif not records[baseId] or records[baseId].hash ~= remote.hash then
+                status = "updated"
+            end
+            if status then
+                local target = SyncService:resolveTarget(remote)
+                candidates[#candidates + 1] = {
+                    remote = remote,
+                    baseId = baseId,
+                    status = status,
+                    asCopy = target.asCopy,
+                    label = (type(remote.name) == "string" and remote.name ~= "") and remote.name or baseId,
+                }
+            end
+        end
+    end
+    return candidates
+end
+
+-- ── Netzwerk-Schritte ─────────────────────────────────────────────────────
+
+local function fetchRemoteList(token)
+    local status, body, err = httpGetAndWait("/sync/images", token, "Loading list...")
+    if err then return { ok = false, reason = "network", detail = err } end
+    if status == 401 then return { ok = false, reason = "token_expired" } end
+    if status ~= 200 then return { ok = false, reason = "download_failed", detail = body } end
+    local decoded = json.decode(body or "")
+    if type(decoded) ~= "table" or type(decoded.images) ~= "table" then
+        return { ok = false, reason = "invalid_data" }
+    end
+    return { ok = true, images = decoded.images }
+end
+
+local function fetchProjectFiles(token, remoteId)
+    local status, sheet, err = httpGetAndWait("/sync/sheet/" .. remoteId, token, "Downloading...")
+    if err then return { ok = false, reason = "network", detail = err } end
+    if status == 401 then return { ok = false, reason = "token_expired" } end
+    if status ~= 200 then return { ok = false, reason = "download_failed" } end
+    local fstatus, framesBody, ferr = httpGetAndWait("/sync/frames/" .. remoteId, token, "Downloading...")
+    if ferr then return { ok = false, reason = "network", detail = ferr } end
+    if fstatus == 401 then return { ok = false, reason = "token_expired" } end
+    if fstatus ~= 200 then return { ok = false, reason = "download_failed" } end
+    -- Plausibilitaet vor jedem Schreibzugriff (FR-007)
+    if type(sheet) ~= "string" or sheet:sub(1, 12) ~= "Playdate IMG" then
+        return { ok = false, reason = "invalid_data" }
+    end
+    local frames = json.decode(framesBody or "")
+    if type(frames) ~= "table" or type(frames.frames) ~= "table" then
+        return { ok = false, reason = "invalid_data" }
+    end
+    return { ok = true, sheet = sheet, frames = frames }
+end
+
+-- ── Lokales Ablegen (FR-007, FR-010) ──────────────────────────────────────
+
+-- Rohbytes per playdate.file schreiben (SDK: file.open(path, kFileWrite),
+-- file:write(string)). Pfad OHNE .pdi-Endung wie writeImage (Spec 004 R22).
+local function writeRawFile(path, bytes)
+    local f = playdate.file.open(path, playdate.file.kFileWrite)
+    if not f then return false end
+    f:write(bytes)
+    f:close()
+    return true
+end
+
+local function writeProjectFiles(id, sheetBytes, framesTable)
+    local savePath = "saves/" .. id
+    playdate.file.mkdir(savePath)
+    if not writeRawFile(savePath .. "/sheet", sheetBytes) then
+        return false
+    end
+    playdate.datastore.write(framesTable, savePath .. "/frames")
+    return true
+end
+
+-- Treibt die Load-Coroutine des Codecs synchron durch (wie ImageStore.createImage
+-- mit der Save-Coroutine). Ergebnis: imageData oder nil.
+local function runLoad(id)
+    local co = ImageStoreCodec.newLoadOperation(id)
+    local ok, result = coroutine.resume(co)
+    while ok and coroutine.status(co) == "suspended" do
+        ok, result = coroutine.resume(co)
+    end
+    if not ok or type(result) ~= "table" or type(result.frames) ~= "table" or not result.frames[1] then
+        logSync("download: validation failed: %s", tostring(result))
+        return nil
+    end
+    return result
+end
+
+-- Legt ein heruntergeladenes Projekt an. Laeuft innerhalb der RoomOperation-
+-- Coroutine. Rueckgabe { ok, id, name, asCopy } bzw. { ok = false, reason }.
+function SyncService:installDownloadedProject(remote, sheetBytes, framesTable)
+    local staging = SyncService.DOWNLOAD_STAGING_ID
+    local stagingPath = "saves/" .. staging
+
+    -- 1. Staging schreiben und mit dem regulaeren Lader pruefen — das Zielbild
+    --    bleibt bis hierhin unberuehrt (FR-010)
+    if not writeProjectFiles(staging, sheetBytes, framesTable) then
+        playdate.file.delete(stagingPath, true)
+        return { ok = false, reason = "write_failed" }
+    end
+    coroutine.yield("Checking...")
+    local imageData = runLoad(staging)
+    playdate.file.delete(stagingPath, true)
+    if not imageData then
+        return { ok = false, reason = "invalid_data" }
+    end
+
+    -- 2. Ziel bestimmen (erst jetzt, damit es den aktuellen Index sieht)
+    local target = SyncService:resolveTarget(remote)
+    framesTable.name = target.name
+    coroutine.yield("Saving...")
+    if not writeProjectFiles(target.id, sheetBytes, framesTable) then
+        return { ok = false, reason = "write_failed" }
+    end
+
+    -- 3. Vorschau erzeugt das Geraet selbst; Index zuletzt (Spec 001 C-06)
+    local preview = ImageStoreCodec.createPreviewFromFrame(imageData.frames[1], imageData.imagetable)
+    playdate.datastore.writeImage(preview, "saves/" .. target.id .. "/preview")
+    local frameCount = (imageData.frameLayers and #imageData.frameLayers) or #imageData.frames
+    ImageStoreCodec.updateIndexAfterSave(target.id, target.name, frameCount, preview)
+
+    -- 4. Sync-Record: lokaler Stand == Server-Stand (FR-009)
+    local entry = SyncService:findLocalEntry(target.id)
+    SyncService:recordSync(target.id, remote.hash, entry and entry.lastEdited or nil)
+
+    logSync("download: installed %s as %s (copy=%s)", tostring(remote.id), target.id, tostring(target.asCopy))
+    return { ok = true, id = target.id, name = target.name, asCopy = target.asCopy }
+end
+
+-- ── Ketten ────────────────────────────────────────────────────────────────
+
+local function currentCredentials()
+    local uid = SyncService:getOrCreateUid()
+    local st = SyncService:getState()
+    if not st.pin then
+        st.pin = SyncService:generatePin()
+        SyncService:saveState(st)
+    end
+    return uid, st.pin
+end
+
+local function markPaired()
+    local st = SyncService:getState()
+    if not st.paired then
+        st.paired = true
+        SyncService:saveState(st)
+    end
+end
+
+local function showDownloadError(reason)
+    if reason == "locked" then
+        showStatus("Too many attempts - wait 5 min", 5000)
+    elseif reason == "uid_taken" then
+        showStatus("Device ID conflict - reinstall app", 5000)
+    elseif reason == "not_paired" or reason == "unauthorized" then
+        showStatus("Pairing failed - try again", 4000)
+    elseif reason == "network" then
+        showStatus("Network error - try again later")
+    elseif reason == "invalid_data" then
+        showStatus("Download failed: invalid data", 4000)
+    else
+        showStatus("Download failed")
+    end
+end
+
+-- Einstieg: von SelectionRoom bei -720 Grad aufgerufen (Kurbel rueckwaerts)
+function SyncService:startDownload()
+    if SyncService:isBusy() or SyncService:isModal() then
+        logSync("startDownload: ignored, busy/modal")
+        return
+    end
+    local uid, pin = currentCredentials()
+    logSync("startDownload: uid=%s", uid)
+    runOperation("Download", "Logging in...", function()
+        return coroutine.create(function()
+            local auth = ensurePairedAndLoggedIn(uid, pin)
+            if not auth.ok then
+                return { ok = false, reason = auth.reason }
+            end
+            markPaired()
+            local list = fetchRemoteList(auth.sessionToken)
+            if not list.ok then
+                return list
+            end
+            return { ok = true, token = auth.sessionToken, candidates = SyncService:classifyRemote(list.images) }
+        end)
+    end, function(result)
+        if not result.ok then
+            logSync("download: list failed (%s)", tostring(result.reason))
+            showDownloadError(result.reason)
+            return
+        end
+        if #result.candidates == 0 then
+            showStatus("Everything up to date", 3000)
+            return
+        end
+        downloadPicker = { items = result.candidates, selected = 1, top = 1, token = result.token }
+    end)
+end
+
+-- A in der Liste: markierten Eintrag laden (FR-007)
+function SyncService:downloadSelected()
+    if not downloadPicker or SyncService:isBusy() then return end
+    local candidate = downloadPicker.items[downloadPicker.selected]
+    local token = downloadPicker.token
+    downloadPicker = nil
+    if not candidate then return end
+    local remote = candidate.remote
+    logSync("download: selected %s (%s)", tostring(remote.id), candidate.status)
+
+    runOperation("Download", "Downloading...", function()
+        return coroutine.create(function()
+            local files = fetchProjectFiles(token, remote.id)
+            if not files.ok and files.reason == "token_expired" then
+                -- Liste stand lange offen: genau ein Re-Login (wie Upload T022)
+                local uid, pin = currentCredentials()
+                local auth = ensurePairedAndLoggedIn(uid, pin)
+                if not auth.ok then
+                    return { ok = false, reason = auth.reason }
+                end
+                files = fetchProjectFiles(auth.sessionToken, remote.id)
+            end
+            if not files.ok then
+                return files
+            end
+            return SyncService:installDownloadedProject(remote, files.sheet, files.frames)
+        end)
+    end, function(result)
+        if result.ok then
+            downloadResult = { id = result.id, name = result.name, asCopy = result.asCopy }
+            libraryChangedId = result.id
+        else
+            logSync("download: failed (%s)", tostring(result.reason))
+            showDownloadError(result.reason)
+        end
+    end)
+end
+
+-- ── Modale Zustaende + Eingabe (G-03/G-04) ────────────────────────────────
+
+function SyncService:isPickerOpen()
+    return downloadPicker ~= nil
+end
+
+function SyncService:isShowingDownloadResult()
+    return downloadResult ~= nil
+end
+
+-- Alles, was die Eingabe des SelectionRoom an SyncService bindet
+function SyncService:isModal()
+    return downloadPicker ~= nil or downloadResult ~= nil or resultModalActive
+end
+
+-- Einmalig: ID eines frisch geladenen Bildes (SelectionRoom laedt neu + selektiert)
+function SyncService:consumeLibraryChange()
+    local id = libraryChangedId
+    libraryChangedId = nil
+    return id
+end
+
+-- Tasten waehrend modaler Sync-Zustaende. Rueckgabe true = verbraucht.
+function SyncService:handleButton(button)
+    if downloadResult then
+        if button == "B" or button == "A" then
+            downloadResult = nil
+        end
+        return true
+    end
+    if downloadPicker then
+        local p = downloadPicker
+        if button == "up" then
+            p.selected = math.max(1, p.selected - 1)
+        elseif button == "down" then
+            p.selected = math.min(#p.items, p.selected + 1)
+        elseif button == "A" then
+            SyncService:downloadSelected()
+            return true
+        elseif button == "B" then
+            downloadPicker = nil
+            return true
+        end
+        if p.selected < p.top then
+            p.top = p.selected
+        elseif p.selected >= p.top + PICKER_ROWS then
+            p.top = p.selected - PICKER_ROWS + 1
+        end
+        return true
+    end
+    if resultModalActive then
+        if button == "B" then
+            resultModalActive = false
+        end
+        return true
+    end
+    return false
+end
+
+-- Text rechts in der Liste (ASCII, R14)
+function SyncService:candidateTag(candidate)
+    if candidate.status == "new" then
+        return "NEW"
+    end
+    return candidate.asCopy and "UPDATED -> copy" or "UPDATED"
+end
+
+function SyncService:drawDownloadPicker()
+    local p = downloadPicker
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(0, 0, 400, 240)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawText("*Download from " .. BACKEND_HOST .. "*", 10, 8)
+    gfx.drawLine(0, 30, 400, 30)
+    local y = 38
+    for i = p.top, math.min(#p.items, p.top + PICKER_ROWS - 1) do
+        local item = p.items[i]
+        if i == p.selected then
+            gfx.fillRect(4, y - 2, 392, 22)
+            gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
+        end
+        gfx.drawText(item.label, 12, y + 1)
+        gfx.drawTextAligned(SyncService:candidateTag(item), 388, y + 1, kTextAlignment.right)
+        gfx.setImageDrawMode(gfx.kDrawModeCopy)
+        y = y + 24
+    end
+    gfx.drawLine(0, 214, 400, 214)
+    gfx.drawText("(A) download   (B) cancel", 10, 220)
+    if #p.items > PICKER_ROWS then
+        gfx.drawTextAligned(string.format("%d/%d", p.selected, #p.items), 390, 220, kTextAlignment.right)
+    end
+end
+
+function SyncService:drawDownloadResult()
+    local r = downloadResult
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(0, 0, 400, 240)
+    gfx.setColor(gfx.kColorBlack)
+    -- Pfeil runter als Erkennungszeichen (wie Gesten-Anzeige)
+    gfx.fillRect(197, 50, 6, 26)
+    gfx.fillTriangle(200, 90, 188, 74, 212, 74)
+    gfx.drawTextAligned("*Downloaded:* " .. r.name, 200, 112, kTextAlignment.center)
+    if r.asCopy then
+        gfx.drawTextAligned("saved as copy (local changes kept)", 200, 136, kTextAlignment.center)
+    end
+    gfx.drawTextAligned("(B) close", 200, 210, kTextAlignment.center)
 end
 
 -- ── Dev-Testtrigger (Nutzer-Feedback: Roundtrip modular im Simulator

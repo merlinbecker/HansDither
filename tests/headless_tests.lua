@@ -377,9 +377,17 @@ local function newMockHttpConnection(server, port, usessl, reason)
         pendingBody = "",
         errorMsg = false,
         post = function(self, path, headers, data)
+            self.lastMethod = "POST"
             self.lastPath = path
             self.lastHeaders = headers
             self.lastBody = data
+            return true
+        end,
+        -- Spec 012: SDK http:get(path, [headers]) fuer die /sync-Endpunkte
+        get = function(self, path, headers)
+            self.lastMethod = "GET"
+            self.lastPath = path
+            self.lastHeaders = headers
             return true
         end,
         setHeadersReadCallback = function(self, fn) self.onHeaders = fn end,
@@ -444,25 +452,78 @@ json = strictTable("json", {
         end
         return "{" .. table.concat(parts, ",") .. "}"
     end,
+    -- Spec 012: vollstaendiger (kleiner) JSON-Decoder statt des frueheren
+    -- Flach-Parsers — die /sync-Liste und frames.json sind verschachtelt.
+    -- null -> nil (wie das echte json.decode des SDK).
     decode = function(str)
-        if not str or str == "" then return nil end
-        local result = {}
-        -- Lua-Patterns kennen KEINE Alternation (kein "|" wie in Regex) —
-        -- daher wird der Rohwert bis zum naechsten "," oder "}" eingefangen
-        -- und danach nach Typ unterschieden. Reicht fuer die flachen
-        -- {"key":"value"|zahl|bool}-Antworten dieser Testsuite.
-        for key, rawValue in str:gmatch('"([%w_]+)"%s*:%s*([^,}]+)') do
-            rawValue = rawValue:match("^%s*(.-)%s*$")
-            if rawValue:sub(1, 1) == '"' then
-                result[key] = rawValue:sub(2, -2)
-            elseif rawValue == "true" then
-                result[key] = true
-            elseif rawValue == "false" then
-                result[key] = false
-            elseif rawValue ~= "null" then
-                result[key] = tonumber(rawValue)
+        if type(str) ~= "string" or str == "" then return nil end
+        local pos = 1
+        local function ws() pos = str:find("[^ \t\r\n]", pos) or (#str + 1) end
+        local parseValue
+        local function parseString()
+            local out = {}
+            pos = pos + 1
+            while true do
+                local c = str:sub(pos, pos)
+                if c == "" then error("json: unterminated string") end
+                if c == '"' then pos = pos + 1; break end
+                if c == "\\" then
+                    local n = str:sub(pos + 1, pos + 1)
+                    local map = { n = "\n", t = "\t", r = "\r", b = "\b", f = "\f" }
+                    if n == "u" then
+                        out[#out + 1] = utf8.char(tonumber(str:sub(pos + 2, pos + 5), 16))
+                        pos = pos + 6
+                    else
+                        out[#out + 1] = map[n] or n
+                        pos = pos + 2
+                    end
+                else
+                    out[#out + 1] = c
+                    pos = pos + 1
+                end
+            end
+            return table.concat(out)
+        end
+        parseValue = function()
+            ws()
+            local c = str:sub(pos, pos)
+            if c == "{" then
+                local obj = {}
+                pos = pos + 1; ws()
+                if str:sub(pos, pos) == "}" then pos = pos + 1; return obj end
+                while true do
+                    ws()
+                    local key = parseString()
+                    ws(); pos = pos + 1 -- ':'
+                    obj[key] = parseValue()
+                    ws()
+                    local d = str:sub(pos, pos); pos = pos + 1
+                    if d == "}" then return obj end
+                end
+            elseif c == "[" then
+                local arr = {}
+                pos = pos + 1; ws()
+                if str:sub(pos, pos) == "]" then pos = pos + 1; return arr end
+                while true do
+                    arr[#arr + 1] = parseValue()
+                    ws()
+                    local d = str:sub(pos, pos); pos = pos + 1
+                    if d == "]" then return arr end
+                end
+            elseif c == '"' then
+                return parseString()
+            elseif str:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
+            elseif str:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
+            elseif str:sub(pos, pos + 3) == "null" then pos = pos + 4; return nil
+            else
+                local num = str:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
+                if not num or num == "" then error("json: unexpected '" .. c .. "' at " .. pos) end
+                pos = pos + #num
+                return tonumber(num)
             end
         end
+        local ok, result = pcall(parseValue)
+        if not ok then return nil end
         return result
     end,
 })
@@ -479,7 +540,16 @@ playdate.datastore = strictTable("datastore", {
     write = function(tbl, filename) datastoreFiles[filename] = tbl end,
     read = function(filename) return datastoreFiles[filename] end,
     delete = function(filename) datastoreFiles[filename] = nil end,
-    readImage = function(filename) return datastoreImages[filename] end,
+    readImage = function(filename)
+        if datastoreImages[filename] then return datastoreImages[filename] end
+        -- Spec 012: per playdate.file roh geschriebene PDI (Download) ist wie
+        -- auf dem Geraet lesbar, sofern sie den PDI-Header traegt
+        local raw = mockRawFiles and mockRawFiles[filename]
+        if type(raw) == "string" and raw:sub(1, 12) == "Playdate IMG" then
+            return newMockImage(48, 16, "white")
+        end
+        return nil
+    end,
     -- Spec 009: Gegenstueck zu readImage, noetig um newSaveOperation() bis
     -- zum Ende durchzutreiben (Phase "Bilddaten" schreibt sheet.pdi)
     writeImage = function(img, filename) datastoreImages[filename] = img end,
@@ -495,11 +565,21 @@ playdate.datastore = strictTable("datastore", {
 mockRawFiles = {}
 playdate.file = strictTable("file", {
     kFileRead = "r",
+    kFileWrite = "w",
     getSize = function(path)
         local data = mockRawFiles[path]
         return data and #data or nil
     end,
     open = function(path, mode)
+        -- Spec 012: Schreibmodus (Download legt sheet roh ab)
+        if mode == "w" then
+            if mockFileWriteFails then return nil end
+            local chunks = {}
+            return strictTable("fileHandle", {
+                write = function(self, str) chunks[#chunks + 1] = str; return true end,
+                close = function(self) mockRawFiles[path] = table.concat(chunks) end,
+            })
+        end
         local data = mockRawFiles[path]
         if not data then return nil end
         local pos = 1
@@ -517,7 +597,21 @@ playdate.file = strictTable("file", {
     -- Mock-Backing-Stores (datastoreFiles/datastoreImages) keine echte
     -- Verzeichnisstruktur kennen
     mkdir = noop,
+    -- Spec 012: rekursives Loeschen (Staging-Ordner des Downloads)
+    delete = function(path, recursive)
+        for k in pairs(mockRawFiles) do
+            if k == path or k:sub(1, #path + 1) == path .. "/" then mockRawFiles[k] = nil end
+        end
+        for k in pairs(datastoreFiles) do
+            if k == path or k:sub(1, #path + 1) == path .. "/" then datastoreFiles[k] = nil end
+        end
+        for k in pairs(datastoreImages) do
+            if k == path or k:sub(1, #path + 1) == path .. "/" then datastoreImages[k] = nil end
+        end
+        return true
+    end,
 })
+mockFileWriteFails = false
 
 -- ── ImageStore-Mock: steuerbarer Bild-Bestand ────────────────────────────────
 
@@ -3896,6 +3990,313 @@ do
 
     EditorRoom.currentZoomContext = realCtx
 end
+
+-- ══ Spec 012: Kurbel in beide Richtungen + Download ═════════════════════════
+
+section("Spec 012: gestureFromDegrees ordnet Richtung und Fortschritt zu (G-02)")
+check(SyncService:gestureFromDegrees(0) == nil, "0 Grad: keine Anzeige")
+check(SyncService:gestureFromDegrees(14) == nil and SyncService:gestureFromDegrees(-14) == nil,
+    "unter 15 Grad (Wackeln): keine Anzeige")
+local g = SyncService:gestureFromDegrees(360)
+check(g and g.direction == "upload" and g.fraction == 0.5, "+360 Grad: Upload, 50 %")
+g = SyncService:gestureFromDegrees(-180)
+check(g and g.direction == "download" and g.fraction == 0.25, "-180 Grad: Download, 25 %")
+check(SyncService:gestureFromDegrees(-5000).fraction == 1, "Fortschritt ist auf 100 % begrenzt")
+local drawOk = pcall(function()
+    SyncService:drawGesture(SyncService:gestureFromDegrees(400))
+    SyncService:drawGesture(SyncService:gestureFromDegrees(-400))
+end)
+check(drawOk, "drawGesture zeichnet beide Richtungen ohne Fehler")
+
+section("Spec 012: Kurbel rueckwaerts loest Download aus, vorwaerts Upload (G-01)")
+do
+    local uploads, downloads = {}, 0
+    local realStartSync, realStartDownload = SyncService.startSync, SyncService.startDownload
+    SyncService.startSync = function(self, id) table.insert(uploads, id) end
+    SyncService.startDownload = function(self) downloads = downloads + 1 end
+
+    SelectionRoom:entered()
+    SelectionRoom:setSelectedIndex(1)  -- Bild
+    crankChangeValue = -400; SelectionRoom:update()
+    check(downloads == 0 and SelectionRoom:getCrankAccumDegrees() == -400, "-400 Grad: noch kein Download, Akkumulator -400")
+    crankChangeValue = -400; SelectionRoom:update()
+    check(downloads == 1 and #uploads == 0, "-800 Grad kumuliert: genau ein Download, kein Upload")
+    check(SelectionRoom:getCrankAccumDegrees() == 0, "Akkumulator nach Ausloesen 0")
+
+    crankChangeValue = 600; SelectionRoom:update()
+    crankChangeValue = -100; SelectionRoom:update()
+    check(SelectionRoom:getCrankAccumDegrees() == 500 and downloads == 1,
+        "Richtungswechsel baut erst den Upload-Fortschritt ab (600 -> 500), kein Download")
+    crankChangeValue = 300; SelectionRoom:update()
+    check(#uploads == 1 and uploads[1] == "bild1", "+720 erreicht: Upload des selektierten Bildes")
+
+    for _ = 1, 20 do
+        crankChangeValue = 10; SelectionRoom:update()
+        crankChangeValue = -10; SelectionRoom:update()
+    end
+    check(#uploads == 1 and downloads == 1 and SyncService:gestureFromDegrees(SelectionRoom:getCrankAccumDegrees()) == nil,
+        "Wackeln (+-10 Grad) loest nichts aus und zeigt keine Gesten-Anzeige")
+
+    SelectionRoom:setSelectedIndex(#storedImages + 1)  -- "+ New Image" (letzter Eintrag)
+    crankChangeValue = 800; SelectionRoom:update()
+    check(#uploads == 1 and SelectionRoom:getCrankAccumDegrees() == 0, "Neu-Eintrag: vorwaerts bleibt wirkungslos (kein Upload)")
+    crankChangeValue = -800; SelectionRoom:update()
+    check(downloads == 2, "Neu-Eintrag: rueckwaerts startet den Download")
+    crankChangeValue = 0
+    SyncService.startSync, SyncService.startDownload = realStartSync, realStartDownload
+end
+
+-- ── Download-Ablauf mit gemocktem HTTP ──────────────────────────────────────
+
+-- Steuerbarer lokaler Index fuer die Download-Tests (ImageStore ist gemockt)
+local testIndex = { version = 1, images = {} }
+local realGetIndex, realIsIdTaken = ImageStore.getIndex, ImageStore.isIdTaken
+ImageStore.getIndex = function() return testIndex end
+ImageStore.isIdTaken = function(id)
+    for _, img in ipairs(testIndex.images) do if img.id == id then return true end end
+    return false
+end
+
+local function positionsJson(value)
+    local p = {}
+    for i = 1, 375 do p[i] = tostring(value) end
+    return "[" .. table.concat(p, ",") .. "]"
+end
+local function framesJsonV11(name)
+    return '{"version":"1.1","name":"' .. name .. '","gridWidth":25,"gridHeight":15,"tileCount":3,'
+        .. '"frames":[{"frameIndex":0,"duration":100,"layers":[{"layerIndex":0,"name":"Layer 1","positions":'
+        .. positionsJson(3) .. ',"visible":true}]}]}'
+end
+local function listJson(entries)
+    local parts = {}
+    for _, e in ipairs(entries) do
+        parts[#parts + 1] = string.format(
+            '{"id":"%s","client_image_id":%s,"name":"%s","frame_count":1,"hash":"%s","last_edited":1764400000}',
+            e.id, e.client and ('"' .. e.client .. '"') or "null", e.name, e.hash)
+    end
+    return '{"status":"success","images":[' .. table.concat(parts, ",") .. ']}'
+end
+local function pump(n)
+    for _ = 1, (n or 6) do
+        if not SyncService:isBusy() then return end
+        SyncService:tick()
+    end
+end
+local function lastConn() return mockConnections[#mockConnections] end
+
+local function resetDownloadState(images, records)
+    testIndex.images = images
+    SyncService:saveState({ uid = "pd-test", pin = "1234", paired = true, crankUsed = true, images = records })
+    while SyncService:isModal() do SyncService:handleButton("B") end
+    SyncService:consumeLibraryChange()
+end
+
+-- Startet den Download und spielt Login + Liste durch
+local function runListPhase(listBody)
+    SyncService:startDownload()
+    pump(2)
+    check(lastConn().lastPath == "/login", "Download beginnt mit Login (gleiche Kette wie Upload)")
+    simulateHttpResponse(200, '{"status":"success","session_token":"tok-dl","expires_at":"x"}')
+    pump(2)
+    local conn = lastConn()
+    check(conn.lastMethod == "GET" and conn.lastPath == "/sync/images", "danach GET /sync/images")
+    check(conn.lastHeaders and conn.lastHeaders["X-Session-Token"] == "tok-dl", "mit X-Session-Token-Header")
+    simulateHttpResponse(200, listBody)
+    pump(4)
+end
+
+-- Spielt nach A die beiden Datei-Downloads durch
+local function runFilePhase(sheetBytes, framesBody)
+    SyncService:handleButton("A")
+    pump(2)
+    check(lastConn().lastPath:match("^/sync/sheet/") ~= nil, "A laedt zuerst /sync/sheet/{id}")
+    simulateHttpResponse(200, sheetBytes)
+    pump(2)
+    check(lastConn().lastPath:match("^/sync/frames/") ~= nil, "danach /sync/frames/{id}")
+    simulateHttpResponse(200, framesBody)
+    pump(10)
+end
+
+section("Spec 012: Download eines neuen Server-Bildes (US1, FR-006/FR-007/FR-009)")
+resetDownloadState(
+    { { id = "hero", name = "hero", frameCount = 1, lastEdited = 100 } },
+    { hero = { hash = "h-hero", lastEdited = 100 } })
+runListPhase(listJson({
+    { id = "aaaaaaaa-0000-4000-8000-000000000001", client = "hero", name = "hero", hash = "h-hero" },
+    { id = "aaaaaaaa-0000-4000-8000-000000000002", client = "sunset", name = "sunset", hash = "h-sunset" },
+}))
+check(SyncService:isPickerOpen(), "Liste ist offen")
+check(not SyncService:isBusy(), "keine laufende Operation waehrend der Auswahl")
+runFilePhase("Playdate IMG" .. string.rep("\0", 40), framesJsonV11("sunset"))
+check(not SyncService:isBusy(), "Download-Kette beendet")
+check(SyncService:isShowingDownloadResult(), "Ergebnis-Screen sichtbar")
+check(type(mockRawFiles["saves/sunset/sheet"]) == "string" and mockRawFiles["saves/sunset/sheet"]:sub(1, 12) == "Playdate IMG",
+    "sheet roh unter saves/sunset/sheet (ohne Endung) geschrieben")
+check(datastoreFiles["saves/sunset/frames"] and datastoreFiles["saves/sunset/frames"].name == "sunset",
+    "frames.json ueber datastore.write geschrieben")
+check(datastoreImages["saves/sunset/preview"] ~= nil, "Vorschau vom Geraet erzeugt")
+check(SyncService:findLocalEntry("sunset") ~= nil, "Index-Eintrag angelegt")
+check(SyncService:getSyncRecords().sunset and SyncService:getSyncRecords().sunset.hash == "h-sunset",
+    "Sync-Record mit Server-Hash gespeichert")
+check(mockRawFiles["saves/_incoming/sheet"] == nil and datastoreFiles["saves/_incoming/frames"] == nil,
+    "Staging-Ordner wieder entfernt")
+SyncService:handleButton("B")
+check(not SyncService:isModal(), "B schliesst den Ergebnis-Screen")
+check(SyncService:consumeLibraryChange() == "sunset", "SelectionRoom bekommt die neue Bild-ID")
+check(SyncService:consumeLibraryChange() == nil, "Bibliotheks-Aenderung wird nur einmal gemeldet")
+
+section("Spec 012: Liste filtert Aktuelles, B schliesst ohne Aenderung")
+resetDownloadState(
+    { { id = "hero", name = "hero", frameCount = 1, lastEdited = 100 } },
+    { hero = { hash = "h-hero", lastEdited = 100 } })
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000001", client = "hero", name = "hero", hash = "h-hero" } }))
+check(not SyncService:isPickerOpen(), "gleicher Hash: nichts anzubieten, keine Liste")
+check(SyncService:getTransientStatusMessage() == "Everything up to date", "Meldung 'Everything up to date'")
+
+resetDownloadState({}, {})
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000003", client = "moon", name = "moon", hash = "h-moon" } }))
+local connsBefore = #mockConnections
+SyncService:handleButton("B")
+check(not SyncService:isPickerOpen() and #mockConnections == connsBefore and SyncService:findLocalEntry("moon") == nil,
+    "B schliesst die Liste ohne Download")
+
+section("Spec 012: Konflikt - ungesicherte lokale Aenderungen ergeben eine Kopie (US4, FR-008)")
+resetDownloadState(
+    { { id = "hero", name = "hero", frameCount = 1, lastEdited = 200 } },  -- seit Sync (100) bearbeitet
+    { hero = { hash = "h-old", lastEdited = 100 } })
+mockRawFiles["saves/hero/sheet"] = "ORIGINAL-LOCAL-SHEET"
+datastoreFiles["saves/hero/frames"] = { name = "hero", marker = "original" }
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000001", client = "hero", name = "hero", hash = "h-new" } }))
+check(SyncService:isPickerOpen(), "geaenderter Server-Stand wird angeboten")
+-- Tag pruefen ueber die oeffentliche Klassifikation
+local cands = SyncService:classifyRemote({ { id = "x", client_image_id = "hero", name = "hero", hash = "h-new" } })
+check(#cands == 1 and cands[1].status == "updated" and cands[1].asCopy == true
+    and SyncService:candidateTag(cands[1]) == "UPDATED -> copy", "Eintrag als 'UPDATED -> copy' markiert")
+runFilePhase("Playdate IMG" .. string.rep("\1", 40), framesJsonV11("hero"))
+check(mockRawFiles["saves/hero/sheet"] == "ORIGINAL-LOCAL-SHEET" and datastoreFiles["saves/hero/frames"].marker == "original",
+    "Original bleibt bytegleich erhalten (SC-002)")
+check(SyncService:findLocalEntry("hero-copy") ~= nil and mockRawFiles["saves/hero-copy/sheet"] ~= nil,
+    "Server-Stand als Kopie 'hero-copy' angelegt")
+check(datastoreFiles["saves/hero-copy/frames"].name == "hero-copy", "Kopie traegt den neuen Namen in frames.json")
+check(SyncService:getSyncRecords()["hero-copy"].hash == "h-new" and SyncService:getSyncRecords().hero.hash == "h-old",
+    "Sync-Record fuer die Kopie, Original-Record unveraendert")
+SyncService:handleButton("B")
+
+section("Spec 012: Kopie-Suffix zaehlt hoch, wenn -copy schon existiert")
+testIndex.images = {
+    { id = "hero", name = "hero", lastEdited = 300 },
+    { id = "hero-copy", name = "hero-copy", lastEdited = 1 },
+}
+local target = SyncService:resolveTarget({ id = "y", client_image_id = "hero", name = "hero", hash = "h" })
+check(target.asCopy and target.id == "hero-copy-1", "naechste freie Kopie: hero-copy-1")
+
+section("Spec 012: unveraendertes lokales Bild wird durch neueren Server-Stand ersetzt (US4)")
+resetDownloadState(
+    { { id = "hero", name = "hero", frameCount = 1, lastEdited = 100 } },
+    { hero = { hash = "h-old", lastEdited = 100 } })
+mockRawFiles["saves/hero/sheet"] = "ORIGINAL-LOCAL-SHEET"
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000001", client = "hero", name = "hero", hash = "h-newer" } }))
+cands = SyncService:classifyRemote({ { id = "x", client_image_id = "hero", name = "hero", hash = "h-newer" } })
+check(cands[1].status == "updated" and not cands[1].asCopy and SyncService:candidateTag(cands[1]) == "UPDATED",
+    "ohne lokale Aenderung: 'UPDATED' ohne Kopie")
+runFilePhase("Playdate IMG" .. string.rep("\2", 40), framesJsonV11("hero"))
+check(mockRawFiles["saves/hero/sheet"]:sub(1, 12) == "Playdate IMG", "lokales Bild ersetzt")
+check(SyncService:findLocalEntry("hero-copy") == nil, "keine Kopie angelegt")
+check(SyncService:getSyncRecords().hero.hash == "h-newer"
+    and SyncService:getSyncRecords().hero.lastEdited == SyncService:findLocalEntry("hero").lastEdited,
+    "Sync-Record auf neuen Hash und neuen lastEdited gesetzt")
+SyncService:handleButton("B")
+
+section("Spec 012: ungueltige Daten hinterlassen nichts (FR-010)")
+resetDownloadState({}, {})
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000004", client = "bad", name = "bad", hash = "h-bad" } }))
+runFilePhase("GARBAGE-NOT-PDI", framesJsonV11("bad"))
+check(not SyncService:isShowingDownloadResult(), "kein Ergebnis-Screen")
+check(SyncService:getTransientStatusMessage() == "Download failed: invalid data", "Meldung 'invalid data'")
+check(mockRawFiles["saves/bad/sheet"] == nil and SyncService:findLocalEntry("bad") == nil, "keine Datei, kein Index-Eintrag")
+
+resetDownloadState({}, {})
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000005", client = "nojson", name = "nojson", hash = "h" } }))
+runFilePhase("Playdate IMG" .. string.rep("\0", 8), '{"version":"1.1","name":"nojson"}')
+check(SyncService:findLocalEntry("nojson") == nil and mockRawFiles["saves/_incoming/sheet"] == nil,
+    "frames.json ohne frames: abgebrochen, nichts angelegt")
+
+section("Spec 012: Netzwerkfehler beim Laden der Liste")
+resetDownloadState({}, {})
+SyncService:startDownload()
+pump(2)
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-dl","expires_at":"x"}')
+pump(2)
+simulateHttpResponse(0, "")  -- keine Antwort (DNS/TLS)
+pump(4)
+check(not SyncService:isBusy() and not SyncService:isPickerOpen(), "Kette beendet, keine Liste")
+check(SyncService:getTransientStatusMessage() == "Network error - try again later", "Netzwerk-Meldung wie beim Upload")
+
+section("Spec 012: abgelaufenes Token beim Datei-Download -> genau ein Re-Login")
+resetDownloadState({}, {})
+runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000006", client = "late", name = "late", hash = "h-late" } }))
+SyncService:handleButton("A")
+pump(2)
+simulateHttpResponse(401, '{"error":"Ungueltiges Token"}')
+pump(2)
+check(lastConn().lastPath == "/login", "401 -> erneuter Login")
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-2","expires_at":"x"}')
+pump(2)
+check(lastConn().lastPath:match("^/sync/sheet/") and lastConn().lastHeaders["X-Session-Token"] == "tok-2",
+    "Wiederholung mit frischem Token")
+simulateHttpResponse(200, "Playdate IMG" .. string.rep("\0", 8))
+pump(2)
+simulateHttpResponse(200, framesJsonV11("late"))
+pump(10)
+check(SyncService:findLocalEntry("late") ~= nil, "Download nach Re-Login erfolgreich")
+SyncService:handleButton("B")
+
+section("Spec 012: Upload speichert den Server-Hash als Sync-Record (FR-009, S-04)")
+resetDownloadState({ { id = "bild1", name = "bild1", frameCount = 1, lastEdited = 42 } }, {})
+mockRawFiles["saves/bild1/sheet"] = "RAWSHEET"
+mockRawFiles["saves/bild1/frames.json"] = '{"a":1}'
+SyncService:startSync("bild1")
+pump(2)
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-up","expires_at":"x"}')
+pump(2)
+simulateHttpResponse(201, '{"status":"success","image_id":"u-1","hash":"h-upload"}')
+pump(3)
+check(SyncService:getSyncRecords().bild1 and SyncService:getSyncRecords().bild1.hash == "h-upload"
+    and SyncService:getSyncRecords().bild1.lastEdited == 42, "Sync-Record = Upload-Hash + lokaler lastEdited")
+check(not SyncService:hasUnsyncedChanges("bild1"), "direkt nach dem Upload keine ungesicherten Aenderungen")
+testIndex.images[1].lastEdited = 43
+check(SyncService:hasUnsyncedChanges("bild1"), "nach erneutem Speichern: ungesicherte Aenderungen")
+SyncService:handleButton("B")
+
+section("Spec 012: SelectionRoom leitet Tasten an die Download-Liste weiter und laedt danach neu")
+resetDownloadState({}, {})
+SelectionRoom:entered()
+runListPhase(listJson({
+    { id = "aaaaaaaa-0000-4000-8000-000000000007", client = "one", name = "one", hash = "h1" },
+    { id = "aaaaaaaa-0000-4000-8000-000000000008", client = "two", name = "two", hash = "h2" },
+}))
+SelectionRoom:handleDownButton()
+SelectionRoom:handleAButton()
+pump(2)
+check(lastConn().lastPath == "/sync/sheet/aaaaaaaa-0000-4000-8000-000000000008", "Runter + A waehlt den zweiten Eintrag")
+simulateHttpResponse(200, "Playdate IMG" .. string.rep("\0", 8))
+pump(2)
+simulateHttpResponse(200, framesJsonV11("two"))
+pump(10)
+local reloaded = false
+local realReload = SelectionRoom.reloadEntries
+SelectionRoom.reloadEntries = function(self) reloaded = true; return realReload(self) end
+SelectionRoom:update()
+check(not reloaded, "solange der Ergebnis-Screen offen ist, kein Neuladen")
+SelectionRoom:handleBButton()
+SelectionRoom:update()
+check(reloaded and not SyncService:isModal(), "nach B: Ergebnis zu, Raster neu geladen")
+SelectionRoom.reloadEntries = realReload
+
+-- Aufraeumen: Mocks zuruecksetzen
+ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
+SyncService:saveState({})
+crankChangeValue = 0
 
 -- ── TitleRoom: fester Dither-Hintergrund (Spec 002 Nachtrag 2026-11-29) ─────
 

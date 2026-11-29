@@ -385,7 +385,8 @@ check($res['status'] === 200 && $res['body'] === $store['/u/hero.pdi'] && $res['
 check($res['headers']['Content-Length'] === (string)strlen($store['/u/hero.pdi']), 'sheet: Content-Length gesetzt');
 $res = SyncApi::handle('GET', "/sync/frames/$uuidA", 'tok', $deps);
 check($res['status'] === 200 && $res['body'] === $store['/u/hero.json'], 'frames: rohes JSON');
-check(SyncApi::handle('GET', '/sync/sheet/../etc', 'tok', $deps)['status'] === 400, 'ungültige ID -> 400');
+check(SyncApi::handle('GET', '/sync/sheet/not-a-uuid', 'tok', $deps)['status'] === 400, 'ungültige ID -> 400');
+check(SyncApi::handle('GET', '/sync/sheet/../etc', 'tok', $deps)['status'] === 404, 'Pfad mit ../ -> 404 (keine Route)');
 check(SyncApi::handle('GET', '/sync/sheet/33333333-3333-4333-8333-333333333333', 'tok', $deps)['status'] === 404, 'fremdes/unbekanntes Projekt -> 404');
 $other = $deps;
 $other['validateToken'] = function () { return ['uid' => 'pd-2']; };

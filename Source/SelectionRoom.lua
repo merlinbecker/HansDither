@@ -36,9 +36,11 @@ local pendingAction = nil     -- Keyboard-Flow-Zustand
 local pendingCommitName = nil -- bestätigter Name; verarbeitet erst, wenn das Keyboard ganz zu ist
 local needsRedraw = true
 
--- Crank-Sync-Geste (Spec 004, FR-002): kumulierte Rotation bei selektiertem
--- Bild, ≥720° im Uhrzeigersinn löst SyncService:startSync() aus. Ersetzt den
--- ursprünglich vorgesehenen System-Menü-Eintrag (research.md R1: SDK erlaubt
+-- Crank-Sync-Geste (Spec 004, FR-002; Spec 012 FR-001): vorzeichenbehaftet
+-- kumulierte Rotation. +720° (Uhrzeigersinn) bei selektiertem Bild löst
+-- SyncService:startSync() aus (Upload), -720° (gegen den Uhrzeigersinn) bei
+-- jedem Eintrag SyncService:startDownload(). Ersetzt den ursprünglich
+-- vorgesehenen System-Menü-Eintrag (Spec 004 research.md R1: SDK erlaubt
 -- max. 3 Einträge, hier bereits ausgeschöpft).
 local crankAccumDegrees = 0
 
@@ -353,45 +355,74 @@ function SelectionRoom:drawKeyboardOverlay()
     gfx.drawText("Name: " .. (playdate.keyboard.text or ""), 8, panelY + 5)
 end
 
--- Crank-Sync-Geste: misst kumulierte Rotation, solange ein Bild selektiert
--- ist und kein anderer modaler Zustand (Löschbestätigung, Keyboard,
--- laufender Sync, Pairing-Prompt) aktiv ist. WICHTIG: playdate.getCrankChange()
--- MUSS jeden Frame abgefragt werden, sonst summiert sich beim nächsten Aufruf
--- ein "Nachholwert" aus der Pause auf und könnte sofort ungewollt auslösen
--- (gleiches Prinzip wie playdate.getCrankTicks(4)-Drain in EditorRoom).
+-- Crank-Sync-Geste (contracts/device-gesture-ui.md G-01, Spec 012): misst
+-- die vorzeichenbehaftete Rotation, solange kein anderer modaler Zustand
+-- (Löschbestätigung, Keyboard, laufender Sync, Liste/Ergebnis-Screen) aktiv
+-- ist. WICHTIG: playdate.getCrankChange() MUSS jeden Frame abgefragt werden,
+-- sonst summiert sich beim nächsten Aufruf ein "Nachholwert" aus der Pause auf
+-- und könnte sofort ungewollt auslösen (CR-01, AD-047).
 function SelectionRoom:handleCrank()
     local crankChange = playdate.getCrankChange()
 
     local entry = entries[selectedIndex]
     local canAccumulate = entry
-        and entry.kind == "image"
         and not confirmingDelete
         and not pendingAction
         and not playdate.keyboard.isVisible()
         and not SyncService:isBusy()
-        and not SyncService:isShowingQrOverlay()
+        and not SyncService:isModal()
 
     if not canAccumulate then
         crankAccumDegrees = 0
         return
     end
 
-    -- Erste tatsächliche Kurbel-Bewegung bei Bildauswahl: Hinweis dauerhaft
-    -- ausblenden (Nutzer-Feedback — kennt die Geste ab hier, siehe showCrankHint).
+    -- Erste tatsächliche Kurbel-Bewegung: Hinweis dauerhaft ausblenden
+    -- (Nutzer-Feedback — kennt die Geste ab hier, siehe showCrankHint).
     if crankChange ~= 0 then
         SyncService:markCrankUsed()
+        needsRedraw = true
     end
 
-    -- Nur Uhrzeigersinn zählt; Gegendrehen baut Fortschritt wieder ab
-    -- (kein hartes Zurücksetzen bei jedem kleinen Wackler zurück, siehe
-    -- research.md R2 — sustained Gegendrehen läuft ohnehin gegen 0).
-    crankAccumDegrees = math.max(0, crankAccumDegrees + crankChange)
+    -- Vorzeichenbehaftet: Gegendrehen baut die eine Richtung erst bis 0 ab,
+    -- bevor die andere zählt (Wackeln löst nichts aus, research.md R2).
+    local limit = SyncService.SYNC_GESTURE_THRESHOLD_DEGREES
+    crankAccumDegrees = math.max(-limit, math.min(limit, crankAccumDegrees + crankChange))
+    -- Upload nur bei selektiertem Bild (FR-002); auf "+ New Image" nur Download
+    if entry.kind ~= "image" and crankAccumDegrees > 0 then
+        crankAccumDegrees = 0
+    end
 
-    if crankAccumDegrees >= SyncService.SYNC_GESTURE_THRESHOLD_DEGREES then
+    if crankAccumDegrees >= limit then
         crankAccumDegrees = 0
         SyncService:startSync(entry.id)
         needsRedraw = true
+    elseif crankAccumDegrees <= -limit then
+        crankAccumDegrees = 0
+        SyncService:startDownload()
+        needsRedraw = true
     end
+end
+
+-- Für Tests/Anzeige: aktueller Gesten-Akkumulator in Grad
+function SelectionRoom:getCrankAccumDegrees()
+    return crankAccumDegrees
+end
+
+-- Spec 012 G-04: nach einem Download die Bibliothek neu laden und das
+-- geladene Bild selektieren (gleiches Muster wie handleCopyImage)
+function SelectionRoom:applyLibraryChange(newId)
+    SelectionRoom:reloadEntries()
+    SelectionRoom:buildGridview()
+    thumbCache = {}
+    previewCache = {}
+    for i, e in ipairs(entries) do
+        if e.kind == "image" and e.id == newId then
+            SelectionRoom:setSelectedIndex(i)
+            break
+        end
+    end
+    needsRedraw = true
 end
 
 -- Hauptupdate-Funktion
@@ -402,6 +433,15 @@ function SelectionRoom:update()
     SyncService:tick()
 
     SelectionRoom:handleCrank()
+
+    -- Spec 012: frisch heruntergeladenes Bild erst nach dem Schließen des
+    -- Ergebnis-Screens übernehmen (dann ist das Raster wieder sichtbar)
+    if not SyncService:isModal() and not SyncService:isBusy() then
+        local changedId = SyncService:consumeLibraryChange()
+        if changedId then
+            SelectionRoom:applyLibraryChange(changedId)
+        end
+    end
 
     -- Aufgeschobener Keyboard-Commit: erst ausführen, wenn das Keyboard
     -- vollständig zugeklappt ist und update/Input-Stack wieder uns gehören —
@@ -429,16 +469,17 @@ function SelectionRoom:update()
         and not confirmingDelete
         and not pendingAction
         and not SyncService:isBusy()
-        and not SyncService:isShowingQrOverlay()
+        and not SyncService:isModal()
         and not SyncService:hasUsedCrank()
+    local gesture = SyncService:gestureFromDegrees(crankAccumDegrees)
 
     -- Spec 006 US6 (revidiert): der Schwenk-Effekt des selektierten Eintrags
     -- laeuft kontinuierlich mit der Zeit, nicht nur bei Input — daher jeden
     -- Frame neu zeichnen, solange ein Bild (kein Neu-Eintrag) selektiert ist.
     local selectedEntryIsImage = entries[selectedIndex] and entries[selectedIndex].kind == "image"
 
-    if needsRedraw or SyncService:isBusy() or SyncService:isShowingQrOverlay() or showCrankHint
-        or selectedEntryIsImage then
+    if needsRedraw or SyncService:isBusy() or SyncService:isModal() or showCrankHint
+        or selectedEntryIsImage or gesture then
         gfx.setColor(gfx.kColorWhite)
         gfx.fillRect(0, 0, 400, 240)
 
@@ -471,20 +512,27 @@ function SelectionRoom:update()
         -- Bildschirm ab, eine Statuszeile darunter wäre ohnehin unsichtbar
         -- bzw. würde bei einer nicht-opaken Overlay-Ecke durchscheinen.
         local _, crankBubbleY = playdate.ui.crankIndicator:getBounds()
-        if not SyncService:isBusy() and not SyncService:isShowingQrOverlay() then
+        if not SyncService:isBusy() and not SyncService:isModal() then
             SelectionRoom:drawSyncStatus(crankBubbleY - 32)
         end
 
         -- Crank-Hinweis (FR-002a): Text + animiertes SDK-Icon, nur bei
         -- Bildauswahl und außerhalb anderer modaler Zustände
         if showCrankHint then
-            local hint = playdate.isCrankDocked() and "unfold crank to sync" or "crank to sync"
+            -- Spec 012 FR-004: beide Richtungen erklären (ASCII, Systemfont)
+            local hint = playdate.isCrankDocked() and "unfold crank: fwd=upload back=download"
+                or "crank fwd: upload / back: download"
             gfx.setColor(gfx.kColorBlack)
             gfx.drawTextAligned(hint, 396, crankBubbleY - 16, kTextAlignment.right)
             playdate.ui.crankIndicator:draw()
         end
 
-        -- Sync-Overlay (loadingBar während Login-Check/Upload, Pairing-QR-Prompt)
+        -- Spec 012 G-02: Gesten-Anzeige (Ring, Pfeil, UPLOAD/DOWNLOAD)
+        if gesture and not SyncService:isBusy() and not SyncService:isModal() then
+            SyncService:drawGesture(gesture)
+        end
+
+        -- Sync-Overlay (loadingBar, QR-Ergebnis, Download-Liste/-Ergebnis)
         SyncService:draw()
 
         needsRedraw = false
@@ -527,11 +575,16 @@ end
 -- Blockiert Navigation/Auswahl, solange der Sync-Prompt (QR+PIN) sichtbar
 -- ist oder eine Sync-Coroutine läuft — modal wie confirmingDelete/pendingAction.
 function SelectionRoom:syncModalActive()
-    return SyncService:isShowingQrOverlay() or SyncService:isBusy()
+    return SyncService:isModal() or SyncService:isBusy()
 end
 
 -- Behandelt A-Taste
 function SelectionRoom:handleAButton()
+    if SyncService:isModal() and not SyncService:isBusy() then
+        SyncService:handleButton("A")
+        needsRedraw = true
+        return
+    end
     if SelectionRoom:syncModalActive() then return end
 
     if confirmingDelete then
@@ -559,7 +612,8 @@ end
 
 -- Behandelt B-Taste
 function SelectionRoom:handleBButton()
-    if SyncService:dismissQrOverlay() then
+    if SyncService:isModal() and not SyncService:isBusy() then
+        SyncService:handleButton("B")
         needsRedraw = true
         return
     end
@@ -585,6 +639,11 @@ end
 
 -- Navigation: Hoch
 function SelectionRoom:handleUpButton()
+    if SyncService:isPickerOpen() and not SyncService:isBusy() then
+        SyncService:handleButton("up")
+        needsRedraw = true
+        return
+    end
     if confirmingDelete or pendingAction or SelectionRoom:syncModalActive() then return end
     
     local newIndex = selectedIndex - 3
@@ -597,6 +656,11 @@ end
 
 -- Navigation: Runter
 function SelectionRoom:handleDownButton()
+    if SyncService:isPickerOpen() and not SyncService:isBusy() then
+        SyncService:handleButton("down")
+        needsRedraw = true
+        return
+    end
     if confirmingDelete or pendingAction or SelectionRoom:syncModalActive() then return end
     
     local newIndex = selectedIndex + 3
