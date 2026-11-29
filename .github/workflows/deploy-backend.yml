@@ -81,6 +81,7 @@ jobs:
             printf 'REMOTE_ROOT=%q\n' "$REMOTE_ROOT"
             printf 'ALLOW_FTPS_ROOT=%q\n' "${ALLOW_FTPS_ROOT:-false}"
           } > .deploy.env
+          umask 022
           ./deploy.sh
       - name: Sync-Endpunkt pruefen
         run: |
