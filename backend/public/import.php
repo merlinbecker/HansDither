@@ -76,6 +76,16 @@ $imagesUrl = '/images?uid=' . urlencode($uid) . '&token=' . urlencode($token);
         <div id="import-editor" hidden>
             <h2>2. Ausschnitt (5:3) — ziehen zum Verschieben, Scrollen/Zwei-Finger zum Zoomen</h2>
             <div class="crop-area"><img id="import-source" alt="Ausgangsbild"></div>
+            <div class="crop-controls">
+                <button type="button" data-fit="contain" title="Ganzes Bild im Rahmen">Einpassen</button>
+                <button type="button" data-fit="cover" title="Rahmen ganz mit Bild füllen">Füllen</button>
+                <button type="button" data-fit="reset" title="Startansicht, Füllfarbe Weiß">Zurücksetzen</button>
+                <span class="fill-choice">Füllfarbe
+                    <label><input type="radio" name="import-fill" value="white" checked> Weiß</label>
+                    <label><input type="radio" name="import-fill" value="black"> Schwarz</label>
+                </span>
+            </div>
+            <p class="crop-hint">Leere Fläche neben dem Bild (nach „Einpassen“ oder weitem Herauszoomen) wird rein in der Füllfarbe gespeichert.</p>
 
             <h2>3. Dithering</h2>
             <div class="dither-controls">

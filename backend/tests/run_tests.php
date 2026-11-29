@@ -551,6 +551,92 @@ check(!preg_match('/sparse-checkout|filter:/i', $wf), 'Workflow-Checkout ohne sp
 check((bool)preg_match('/working-directory:\s*backend\b/', $wf) && strpos($wf, './deploy.sh') !== false, 'Workflow ruft backend/deploy.sh auf');
 check(!preg_match('/(exclude|sparse|rm\s+-[a-z]*|git\s+rm)[^\n]*(assets|vendor)/i', $wf), 'Workflow entfernt/schließt assets/ bzw. vendor/ nicht aus');
 
+// ── Spec 020: Ausschnitt außerhalb des Bildes, Füllfarbe, Parität ────────────
+// Der Server bekommt die fertige 1-Bit-Vorschau als PNG (keine Crop-Koordinaten,
+// keine Füllfarbe). Geprüft wird: Er liest bitgenau dieselben Pixel und zählt
+// dieselben Tiles wie dither.js; Füllflächen werden zu den Basistiles 1/2.
+
+/** 1-Bit-Zeilen als PNG schreiben, wie der Browser die Vorschau sendet (bitsToRgba + toBlob) */
+function rowsToPng(array $rows, string $path): void {
+    $img = imagecreatetruecolor(400, 240);
+    $w = imagecolorallocate($img, 255, 255, 255);
+    $b = imagecolorallocate($img, 0, 0, 0);
+    foreach ($rows as $y => $row) {
+        for ($x = 0; $x < 400; $x++) {
+            imagesetpixel($img, $x, $y, $row[$x] === '1' ? $w : $b);
+        }
+    }
+    imagepng($img, $path);
+    imagedestroy($img);
+}
+
+/** Tile-Indizes der Spalten $cols (alle 15 Tile-Zeilen) */
+function tileColumns(array $positions, array $cols): array {
+    $out = [];
+    for ($ty = 0; $ty < 15; $ty++) {
+        foreach ($cols as $tx) { $out[] = $positions[$ty * 25 + $tx]; }
+    }
+    return array_values(array_unique($out));
+}
+
+if ($gd) {
+    section('Spec 020: eingepasstes Hochformat, Füllung weiß/schwarz (ohne node)');
+    foreach (['white' => '1', 'black' => '0'] as $fill => $bit) {
+        // Bild 144x240 mittig (x 128..271, wie fitCrop contain bei 600x1000), Rest Füllfläche
+        $rows = imageRows(function ($x, $y) use ($bit) {
+            if ($x < 128 || $x >= 272) { return $bit; }
+            return (($x * 7 + $y * 3) % 5) < 2 ? '0' : '1';
+        });
+        $path = "$tmpDir/fit-$fill.png";
+        rowsToPng($rows, $path);
+        check(ImageImport::validatePngUpload($fileEntry($path), $yes)['valid'] === true, "$fill: PNG gültig (400x240)");
+        $decoded = ImageImport::decodeToRows($path);
+        check($decoded === $rows, "$fill: Server liest bitgenau dasselbe Bild");
+        $sliced = TileSlicer::slice($decoded);
+        $want = $bit === '1' ? 1 : 2;
+        check(tileColumns($sliced['positions'], range(0, 7)) === [$want] && tileColumns($sliced['positions'], range(17, 24)) === [$want],
+            "$fill: Seitenflächen (je 8 Tile-Spalten) nur Basistile $want");
+    }
+
+    section('Spec 020: Parität Vorschau (dither.js) / Server');
+    $node = trim((string)@shell_exec('command -v node 2>/dev/null'));
+    $inCi = getenv('CI') === 'true';
+    if ($node === '') {
+        if ($inCi) {
+            check(false, 'node in der CI verfügbar (Paritätstest Pflicht)');
+        } else {
+            echo "  SKIP node nicht gefunden — Paritätstest läuft in der CI\n";
+        }
+    } else {
+        $out = [];
+        $code = 1;
+        exec(escapeshellarg($node) . ' ' . escapeshellarg(__DIR__ . '/dither_test.js') . ' --parity', $out, $code);
+        $json = json_decode(implode("\n", $out), true);
+        check($code === 0 && is_array($json) && count($json['cases'] ?? []) === 6, 'dither_test.js --parity liefert 6 Fälle');
+        foreach (($json['cases'] ?? []) as $i => $c) {
+            $path = "$tmpDir/parity-$i.png";
+            rowsToPng($c['rows'], $path);
+            $valid = ImageImport::validatePngUpload($fileEntry($path), $yes)['valid'] === true;
+            $decoded = ImageImport::decodeToRows($path);
+            $project = is_array($decoded) ? ImageImport::buildProject($decoded, 'paritaet') : null;
+            check($valid && $decoded === $c['rows'], $c['name'] . ': Server liest bitgenau die Vorschau');
+            check($project !== null && $project['tileCount'] === $c['tileCount'],
+                $c['name'] . ': tileCount Server ' . ($project['tileCount'] ?? '-') . ' = Vorschau ' . $c['tileCount']);
+            // Füllfläche: jede Zeile außerhalb [x0,x1)×[y0,y1) hat nur das Füllbit
+            $bit = $c['fill'] === 'black' ? '0' : '1';
+            $pure = true;
+            foreach ($c['rows'] as $y => $row) {
+                for ($x = 0; $x < 400; $x++) {
+                    $inside = $y >= $c['y0'] && $y < $c['y1'] && $x >= $c['x0'] && $x < $c['x1'];
+                    if (!$inside && $row[$x] !== $bit) { $pure = false; break 2; }
+                }
+            }
+            check($pure && $c['x0'] <= $c['x1'] && ($c['x0'] > 0 || $c['y0'] > 0 || $c['x1'] < 400 || $c['y1'] < 240),
+                $c['name'] . ': Ausschnitt außerhalb des Bildes, Füllfläche rein ' . $c['fill']);
+        }
+    }
+}
+
 // ── Ergebnis ──────────────────────────────────────────────────────────────────
 
 array_map('unlink', glob("$tmpDir/*") ?: []);
