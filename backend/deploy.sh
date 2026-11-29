@@ -415,6 +415,9 @@ EOF
             echo -e "${GREEN}✅ $path ausgeliefert ($result)${NC}"
         else
             echo -e "${YELLOW}⚠️  $path: HTTP/Content-Type unerwartet ($result) — /import laedt Cropper.js nicht!${NC}"
+            if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+                echo "::warning::$path: HTTP/Content-Type unerwartet ($result)"
+            fi
         fi
     done
 

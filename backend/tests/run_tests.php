@@ -542,6 +542,15 @@ foreach (array_keys($refDirs) as $dir) {
     check(in_array($dir, $assetDirs, true), "deploy.sh ASSET_DIRS enthält $dir");
 }
 
+// Produktiv-Deploy läuft über .github/workflows/deploy-backend.yml: voller
+// Checkout des Merge-Commits, dann backend/deploy.sh (lftp mirror . .).
+$wf = (string)@file_get_contents("$backendRoot/../.github/workflows/deploy-backend.yml");
+check($wf !== '', 'deploy-backend.yml vorhanden');
+check((bool)preg_match('/uses:\s*actions\/checkout@/', $wf), 'Workflow checkt das Repo aus');
+check(!preg_match('/sparse-checkout|filter:/i', $wf), 'Workflow-Checkout ohne sparse-checkout/filter (assets/ vollständig)');
+check((bool)preg_match('/working-directory:\s*backend\b/', $wf) && strpos($wf, './deploy.sh') !== false, 'Workflow ruft backend/deploy.sh auf');
+check(!preg_match('/(exclude|sparse|rm\s+-[a-z]*|git\s+rm)[^\n]*(assets|vendor)/i', $wf), 'Workflow entfernt/schließt assets/ bzw. vendor/ nicht aus');
+
 // ── Ergebnis ──────────────────────────────────────────────────────────────────
 
 array_map('unlink', glob("$tmpDir/*") ?: []);
