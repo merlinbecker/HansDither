@@ -35,6 +35,14 @@ can also **import your own photo**: pick a 5:3 crop, choose a dithering method
 (Floyd–Steinberg, Atkinson, Bayer, threshold) with live preview, save — then
 download it on the Playdate and refine it.
 
+Sync runs **in the background**: you can keep browsing or drawing while an
+image uploads or downloads; a small line shows the progress, results appear as
+a short hint. Once linked, the selection screen shows your **device ID**
+(bottom right), checks the server on start and after every sync, lists
+**server-only projects greyed out with a download arrow** (press A to fetch
+them) and marks local images as *not uploaded*, *changed* or *newer on
+server*. System menu → **sync code** shows the QR code, ID and PIN any time.
+
 **Tilemap view** (editor → frame view → tilemap: hold B and crank backward
 each time): all tiles of an image as a numbered grid. Mark a tile with **A**
 and move it with the D-pad or crank; every frame and layer is renumbered so

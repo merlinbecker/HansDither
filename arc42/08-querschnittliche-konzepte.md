@@ -289,3 +289,11 @@ Kurbel-Gesten.
 - **Eine Nummer fuer alles**: Jede Anzeige einer Tile-Nummer geht ueber `TileOrder.numberMap(TileOrder.canonicalList(imageData))` (EditorRoom: `tileNumber`, Picker-Cache `pickerNumbers`). Interne Indizes erscheinen nie in der UI.
 - **Invarianten**: Tile 1 = weiss, Tile 2 = schwarz, nie umgeordnet oder in place ueberschrieben. Jede Aenderung der Reihenfolge ist ein vollstaendiger Index-Tausch (Bild bleibt gleich). Neue Tiles werden hinten angehaengt; unbenutzte fallen beim Speichern weg (Nummern dahinter ruecken sofort sichtbar auf).
 - **Undo**: Eintragsart `tileOrder` (Liste von Tauschen), immer anwendbar; aeltere Eintraege werden wegen LIFO nicht umnummeriert. `UndoHistory:referencesTile` schuetzt Snapshots geloeschter Frames vor dem Nummernerhalt beim Commit.
+
+## 8.13 Sync-Zustand und Hintergrund-Jobs (Spec 014, AD-059/060)
+
+- **Verknuepft** = `sync/state.paired` und `uid` gesetzt (mind. ein erfolgreicher Login). Nur dann: ID in der Statuszeile, Sync-Code mit QR/PIN, Abgleich, Server-Eintraege, Plaketten.
+- **Geheimnis PIN**: nur auf dem Display (Code-Screen nach bewusster Menuewahl oder beim ersten Verknuepfen); nie `print`/Log/Testausgabe. Headless-Test faengt `print` ueber alle Sync-Pfade ab.
+- **Jobs statt Modals**: `SyncService:isBusy()` sperrt nichts; nur `isModal()` (Download-Liste, Code-Screen) bindet die Eingabe. Jobs laufen nacheinander, auch im Editor (`main.lua` tickt). UI-Rueckmeldung ueber Fortschrittszeile und Hinweise (Dauer ab erstem Anzeigen).
+- **Abgeleiteter Sync-Status** je lokalem Bild aus Sync-Record (`hash`, `lastEdited`), Index-`lastEdited` und Server-Hash (`localSyncStatus`); Server-Liste nur im Speicher, `stateVersion` signalisiert Neuaufbau.
+- **Schutz des offenen Bildes**: Downloads ersetzen nie das im Editor geladene Bild (Kopie); Uploads lesen ihre Dateien beim Start.

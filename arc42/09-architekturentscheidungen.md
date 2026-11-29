@@ -344,6 +344,20 @@
 - Begruendung: Sonst aendert jede Korrektur eines Einzel-Tiles dessen Nummer und verschiebt alle spaeteren.
 - Konsequenz: Pixel-Verschiebung legt weiter neue Tiles an (R-41). Details in [ADR-058](adr/ADR-058-Nummernerhalt-beim-Zoom-Commit.md).
 
+## 9.48 AD-059: Sync-Code ueber das Systemmenue, Geraete-ID in der Statuszeile (Spec 014)
+
+- Status: umgesetzt (Spec 014)
+- Entscheidung: Statuszeile im Auswahlscreen `ID <UID>` (verknuepft) bzw. `not linked yet`; Systemmenue-Eintrag „sync code“ ersetzt „new image“ und oeffnet den QR-/PIN-Screen aus Spec 004 (mit ID-Zeile) bzw. einen Hinweis „Not linked yet“. Keine UID/PIN-Erzeugung durch die Anzeige; PIN nie im Log.
+- Begruendung: SDK-Grenze von drei Menue-Eintraegen, „new image“ redundant zu „+ New Image“; nur eine dem Backend bekannte UID ist nuetzlich.
+- Konsequenz: Pause-Bild bleibt ohne PIN. Details in [ADR-059](adr/ADR-059-Sync-Code-und-Geraete-ID-im-Auswahlscreen.md).
+
+## 9.49 AD-060: Sync-Jobs im Hintergrund, Abgleich, Server-Projekte im Raster (Spec 014)
+
+- Status: umgesetzt (Spec 014)
+- Entscheidung: FIFO-Job-Queue in `SyncService` ueber `RoomOperation` mit stillem Overlay, Tick auch ausserhalb des Auswahlscreens (`main.lua`); Hinweise statt Ergebnis-Screens; Abgleich `GET /sync/images` beim Start/Betreten (60 s Drossel) und nach jedem Sync, Liste nur im Speicher; Server-Projekte ausgegraut im Raster (A = Download), Plaketten fuer nicht hochgeladen/geaendert/Server neuer; Download nie ueber das im Editor offene Bild.
+- Begruendung: Netzwerk war bereits asynchron, blockiert haben nur Modals und der lokale Tick; kleinster Umbau, kein neues Format, kein Timer.
+- Konsequenz: R-43 (Login je Job), R-44 (kurze synchrone Datei-Schritte). Details in [ADR-060](adr/ADR-060-Sync-im-Hintergrund-und-Abgleich.md).
+
 ## 9.50 AD-061: `pdc`-Build in der CI, SDK je Lauf von Panic, kein Cache (Spec 016)
 
 - Status: umgesetzt (Spec 016)

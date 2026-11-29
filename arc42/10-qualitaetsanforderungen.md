@@ -220,3 +220,22 @@
 
 - Stimulus: Nutzer liest die Nummer eines Tiles in Tilemap-Ansicht, Pause-Bild, Picker und Pipette.
 - Reaktion: ueberall dieselbe Zahl; sie entspricht dem Index in `frames.json` nach dem Speichern.
+
+## 10.8 Ergaenzende Qualitaetsszenarien (Spec 014 — Sync im Hintergrund)
+
+### QS-32 Bedienbarkeit: Sync blockiert nicht
+
+- Stimulus: Nutzer startet einen Upload oder Download und navigiert sofort weiter bzw. oeffnet ein Bild.
+- Reaktion: jede Eingabe wirkt wie ohne laufenden Job; kein Vollbild-Warten; Ergebnis als Hinweis.
+- Nachweis: Headless-Abschnitt „Spec 014: Upload laeuft im Hintergrund“; Gerätetest quickstart.md Punkt 9–12.
+
+### QS-33 Vertraulichkeit: PIN bleibt auf dem Geraet
+
+- Stimulus: Code-Screen, Upload mit Re-Pair, Download, Simulator-Dump.
+- Reaktion: keine Log-Zeile enthaelt die PIN.
+- Nachweis: Headless-Abschnitt „Spec 014: PIN erscheint in keiner Log-Ausgabe“.
+
+### QS-34 Orientierung: Wo liegt was?
+
+- Stimulus: verknuepfter Nutzer oeffnet den Auswahlscreen.
+- Reaktion: ID sichtbar; Server-Projekte ausgegraut; nicht hochgeladene/geaenderte/serverseitig neuere Bilder gekennzeichnet.

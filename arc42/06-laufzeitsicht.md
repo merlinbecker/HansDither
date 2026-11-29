@@ -702,3 +702,18 @@ Fehlerpfade: Netzwerk/429/Pairing wie Upload (6.8); 401 beim Dateiabruf -> genau
 ## 6.22 Szenario: Zoom-Commit mit Nummernerhalt (Spec 013, AD-058)
 
 `ZoomRoom` → `EditorRoom:applyTileEdits` → je Zelle `placeImage`: (1) Hash + Pixelvergleich findet vorhandenes Tile → dessen Index; (2) sonst `isSoleReference(old)` (alle Ebenen aller Frames, Composite-Cache, `UndoHistory:referencesTile`) → `imagetable:setImage(old, neu)`, `hashIndex` nachziehen → Index bleibt; (3) sonst `registerTile` → hinten anhaengen. Danach `recompositeCell` wie bisher.
+
+## 6.23 Szenario: Sync-Code aufrufen (Spec 014, AD-059)
+
+⊞ im Auswahlscreen → „sync code“ → `SelectionRoom:handleSyncCode` (nicht bei Dialog/Tastatur/Modal) → `SyncService:openSyncCode`: verknuepft + PIN → `resultModalKind = "code"`, `getQrImage(uid)` (Cache aus Spec 004); sonst `"unlinked"`. `SelectionRoom:update` zeichnet ueber `SyncService:draw`; A/D-Pad/Kurbel werden verschluckt, B → `handleButton("B")` schliesst.
+
+## 6.24 Szenario: Upload im Hintergrund, danach Abgleich (Spec 014, AD-060)
+
+1. Kurbel vorwaerts 720° → `SyncService:startSync(id)`: Dateien lesen (Snapshot), Job `upload:<id>` einreihen.
+2. `SelectionRoom:update` (bzw. `playdate.update` in anderen Raeumen) → `SyncService:tick` → Coroutine: Login (ggf. Pair) → Multipart-POST, wartet callback-getrieben. Nutzer navigiert/oeffnet den Editor ungehindert; Fortschrittszeile `/ uploading <id>`.
+3. Erfolg → Sync-Record, `stateVersion + 1`, Hinweis `Uploaded: <id>` (Vollbild nur beim ersten Verknuepfen) → `refreshRemote(true)` reiht den Abgleich ein.
+4. Abgleich: Login → `GET /sync/images` → `remoteList`; `SelectionRoom:update` bemerkt die neue `stateVersion` → `rebuildKeepingSelection` (Server-Eintraege, Plaketten).
+
+## 6.25 Szenario: Server-Projekt aus dem Raster laden (Spec 014, AD-060)
+
+A auf ausgegrautem Eintrag → `SyncService:downloadRemoteProject` → Job `download:<remoteId>`: Login → `/sync/sheet/{id}` → `/sync/frames/{id}` → `installDownloadedProject` (Staging, Pruefladen, Ziel per `resolveTarget` — Kopie, wenn lokal geaendert oder im Editor offen) → Hinweis `Downloaded: <name>`, `consumeLibraryChange` → Raster neu, Bild selektiert → Abgleich.

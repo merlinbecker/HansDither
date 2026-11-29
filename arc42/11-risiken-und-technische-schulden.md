@@ -135,6 +135,17 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 | R-42 | Kein Gerätetest auf dem Bau-Server (Gridview-Zeichnung, Lesbarkeit der Nummern, Performance) | Darstellungsdetails erst beim Nutzer sichtbar | Nur bereits genutzte SDK-APIs; Checkliste `specs/013-…/quickstart.md` | **Offen (Nutzer)** |
 | T-13 | Pause-Bild zeigt nur noch 30 statt 120 Tiles | weniger Ueberblick in der Pause | Tilemap-Ansicht zeigt alle; bei Bedarf kleinere Schrift als Asset | **Akzeptiert** |
 
+## 11.11 Spec 014 — Geraete-ID, Sync-Code, Sync im Hintergrund
+
+| ID | Risiko / Schuld | Auswirkung | Gegenmassnahme | Status |
+|---|---|---|---|---|
+| R-43 | Jeder Sync-Job (auch der Abgleich) meldet sich neu an; kein Token-Cache | ein zusaetzlicher kleiner Request je Job, eine Session-Zeile je Login | Abgleich gedrosselt (60 s, nur bei Anlaessen); Backend raeumt abgelaufene Sessions auf; Token-Cache als spaetere Optimierung | **Akzeptiert** |
+| R-44 | Lesen vor dem Upload sowie Pruefladen/Schreiben nach dem Download laufen in je einem Frame | kurzer Ruckler bei grossen Bildern moeglich | einmalig pro Bild, Bilder ≤ 300 KB; Gerätetest (quickstart.md) | **Akzeptiert** |
+| R-45 | Server-Liste nur im Speicher | nach dem Start bis zum ersten Abgleich (bzw. offline) keine Server-Eintraege/„Server neuer“-Plaketten | bewusst: keine veralteten Eintraege; Abgleich beim Start | **Akzeptiert** |
+| R-46 | Lokal geloeschtes, hochgeladenes Bild erscheint wieder als Server-Projekt | kann ueberraschen | Namenszeile „(on server, A: download)“; Loeschen auf dem Server bleibt T-B3 | **Offen (T-B3)** |
+| R-47 | „new image“ im Systemmenue entfaellt | Gewohnheit | „+ New Image“ im Raster ist gleichwertig; STEUERUNG.md | **Akzeptiert** |
+| R-48 | Darstellung (Lesbarkeit der ID, Plaketten, Raster) nicht auf dem Bau-Server pruefbar | Details erst beim Nutzer sichtbar | Nur bereits genutzte SDK-APIs; Checkliste `specs/014-…/quickstart.md` | **Offen (Nutzer)** |
+
 ## 11.13 Spec 016 — `pdc`-Build in der CI
 
 | ID | Risiko / Schuld | Auswirkung | Gegenmassnahme | Status |

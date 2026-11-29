@@ -4781,7 +4781,7 @@ SyncService:draw()
 check(drawnContains("Uploaded! PIN: ") and drawnContains("ID: " .. TEST_UID), "Upload-Screen zeigt PIN-Zeile und UID")
 SyncService:handleButton("B")
 
-section("Spec 014: Upload laeuft im Hintergrund, Bedienung bleibt frei (FR-011, FR-012)")
+section("Spec 014: Upload laeuft im Hintergrund, Bedienung bleibt frei (FR-013, FR-014, FR-015)")
 linkedState()
 SelectionRoom:entered()
 SelectionRoom:setSelectedIndex(1)
@@ -4847,7 +4847,7 @@ do
     closeAllModals()
 end
 
-section("Spec 014: Hintergrund-Abgleich beim Betreten, gedrosselt (FR-013)")
+section("Spec 014: Hintergrund-Abgleich beim Betreten, gedrosselt (FR-017)")
 SyncService.AUTO_REFRESH = true
 linkedState({ images = { bild1 = { hash = "h-old", lastEdited = 0 } } })
 SyncService:clearRemoteCache()
@@ -4884,7 +4884,7 @@ simulateHttpResponse(0, "")   -- offline
 pump(3)
 check(#SyncService:getRemoteOnlyProjects() == 1, "Netzwerkfehler: letzte Liste bleibt stehen")
 
-section("Spec 014: A auf Server-Eintrag laedt im Hintergrund (FR-014)")
+section("Spec 014: A auf Server-Eintrag laedt im Hintergrund (FR-018)")
 closeAllModals()
 SelectionRoom:entered()   -- innerhalb der Drossel: kein Abgleich
 SelectionRoom:update()
@@ -4917,7 +4917,7 @@ pump(4)
 check(#SyncService:getRemoteOnlyProjects() == 0, "nach dem Download kein Server-only-Eintrag mehr")
 SyncService.AUTO_REFRESH = false
 
-section("Spec 014: Kennzeichnung lokaler Bilder (FR-015)")
+section("Spec 014: Kennzeichnung lokaler Bilder (FR-019)")
 linkedState({ images = { a = { hash = "h-a", lastEdited = 5 }, b = { hash = "h-b", lastEdited = 5 } } })
 SyncService:clearRemoteCache()
 check(SyncService:localSyncStatus("a", 5) == "synced", "ohne Server-Liste, Record passt: synced")
@@ -4936,7 +4936,7 @@ local badgeOk = pcall(function()
 end)
 check(badgeOk, "Plaketten und Server-Zelle zeichnen ohne Fehler")
 
-section("Spec 014: im Editor offenes Bild wird nie ersetzt, Picker nur im Auswahlscreen")
+section("Spec 014: im Editor offenes Bild wird nie ersetzt, Picker nur im Auswahlscreen (FR-020, FR-016)")
 testIndex.images = { { id = "hero", name = "hero", frameCount = 1, lastEdited = 100 } }
 linkedState({ images = { hero = { hash = "h-old", lastEdited = 100 } } })
 local realOpen, realActive = SyncService.isImageOpen, SyncService.isSelectionActive

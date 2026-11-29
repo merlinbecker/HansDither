@@ -53,6 +53,17 @@
 | Tilemap-Ansicht | Room `TilemapView`: nummeriertes Raster aller Tiles, Umordnen per A + D-Pad/Kurbel. |
 | Umordnungs-Run | Ein Markier-Vorgang in der Tilemap-Ansicht = ein Undo-Eintrag `tileOrder`. |
 
+## Spec 014
+
+| Begriff | Definition |
+|---|---|
+| Verknuepft | `sync/state.paired` + `uid`: das Geraet hat sich mindestens einmal erfolgreich beim Backend angemeldet. |
+| Sync-Code | Vollbild mit QR-Code (`https://www.hans-dither.de/?uid=<UID>`), PIN und ID; Systemmenue „sync code“ im Auswahlscreen. |
+| Sync-Job | Hintergrund-Vorgang in `SyncService` (Upload, Liste, Download, Abgleich); nacheinander in einer Queue. |
+| Abgleich | Hintergrund-Laden der Server-Liste (`GET /sync/images`) beim Start, beim Betreten (60 s Drossel) und nach jedem Sync. |
+| Server-Projekt | Projekt auf dem Server ohne lokales Gegenstueck; im Raster ausgegraut mit Download-Pfeil. |
+| Sync-Plakette | Kennzeichnung eines lokalen Bildes: nicht hochgeladen, geaendert, Server neuer. |
+
 ## Historische Begriffe (Pulp-Aera, bis v0.2)
 
 | Begriff | Definition |
