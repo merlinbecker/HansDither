@@ -11,8 +11,8 @@
 #
 # Gate 2 der Constitution (pdc-Build) laeuft NICHT in der CI: das Playdate-SDK
 # ist nicht frei auf Runnern installierbar. Der Build bleibt ein lokaler
-# Schritt beim Nutzer (siehe arc42 Kap. 7/11). Ein automatisches Deployment
-# des Backends ist bewusst NICHT Teil dieser Pipeline (Idee in arc42 Kap. 11).
+# Schritt beim Nutzer (siehe arc42 Kap. 7/11). Das Backend-Deployment liegt
+# in einem separaten Workflow mit Freigabe des production-Environments.
 name: CI
 
 on:

@@ -7,6 +7,29 @@ entfernt, siehe Abschnitt 8) → Logout.
 
 > Diese Datei wird nicht deployt (`*.md` ist im deploy.sh-Upload ausgeschlossen).
 
+## Deployment nach einem Merge
+
+Der Workflow `.github/workflows/deploy-backend.yml` startet nur nach einem
+Merge eines Pull Requests nach `main`. Er deployt erst nach Freigabe des
+GitHub-Environments `production` und prueft anschliessend, dass
+`https://www.hans-dither.de/sync/images` HTTP 401 liefert.
+
+Vor dem ersten Merge unter **Settings → Environments** das Environment
+`production` erstellen und als einzigen **Required Reviewer** `merlinbecker`
+eintragen. **Prevent self-review** deaktivieren, damit der eigene Merge
+freigegeben werden kann, und **Allow administrators to bypass configured
+protection rules** deaktivieren. Den Deployment-Branch auf `main` beschraenken.
+Ohne die benoetigte Reviewer-Regel bricht der Workflow vor dem Deployment ab.
+Die Freigabe ist nach jedem Merge unter **Actions** erforderlich.
+
+Im selben Environment folgende Secrets aus der lokalen `.deploy.env` anlegen:
+`SFTP_HOST`, `SFTP_USER`, `SFTP_PASS`, `DB_HOST`, `DB_USER`, `DB_PASS`,
+`DB_NAME` und `REMOTE_ROOT`. Optional: `SFTP_PORT` (Standard 21) und `DB_PORT`
+(Standard 3306). Keine SSH-Werte eintragen: Der Workflow verwendet FTPS.
+Bei FTPS muss das Datenbankschema bzw. muessen notwendige Migrationen
+vorab manuell eingespielt werden; das Skript provisioniert die Datenbank
+nur beim SSH-Deployment automatisch.
+
 ## 0. Setup: Variablen und Testdateien
 
 ```bash

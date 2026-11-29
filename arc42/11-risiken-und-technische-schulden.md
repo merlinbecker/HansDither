@@ -123,7 +123,7 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 | T-B1 | Backend lehnte `frames.json` v1.1 seit Spec 010 ab (Fund) | Geraete-Uploads seit Spec 010 scheiterten mit 400 | **Behoben in Spec 012** (Validierung + FrameComposer) | **Erledigt** |
 | T-B2 | Hash wird je Listenabruf aus den Dateien berechnet | Etwas I/O pro Abruf (≤ 12 × ≤ 300 KB) | Bei Bedarf in einer DB-Spalte cachen (Migration) | **Akzeptiert** |
 | T-B3 | Kein Loeschen von Server-Projekten vom Geraet; 12er-Limit gilt auch fuer Importe | Nutzer muss alte Projekte per Hand (SSH) entfernen | Spaeteres Vorhaben (Web-Loeschen) | **Offen** |
-| T-B4 | **Idee: Deployment per CI** (manuell ausgeloester Workflow, Secrets im GitHub-Environment, gleiche Schritte wie `deploy.sh`) | Heute deployt der Nutzer von Hand | Bewusst nicht umgesetzt (Schreibzugriff auf Produktion + Zugangsdaten); bei Bedarf eigene Spec | **Idee** |
+| T-B4 | Deployment per GitHub Actions | Produktion benoetigt Zugangsdaten und Freigabe | Separater Workflow nach Merge auf `main`; Environment-Secrets und erforderliche Freigabe durch den Nutzer. Einrichtung siehe `backend/TESTING.md` | **Implementiert; Einrichtung und erster Lauf offen** |
 | T-B5 | `pdc`-Build nicht in der CI | Syntaxfehler, die nur `pdc` meldet, bleiben bis zum lokalen Build unentdeckt | Standard-Lua-Syntax (Constitution V) + Lua 5.4 in der CI faengt das Meiste ab | **Akzeptiert** |
 
 ## 11.10 Spec 013 — Tilemap-Ansicht und Tile-Nummern

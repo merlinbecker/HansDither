@@ -314,7 +314,7 @@
 - Status: umgesetzt (Spec 012, Schritt 0)
 - Entscheidung: Lua 5.4 Headless-Tests, PHP 8.1/8.3 Lint + datenbankfreie Tests, node-Syntax + Dither-Tests je Push; kein Deployment, kein `pdc`.
 - Begruendung: Bau-Server ohne Lua/PHP/SDK; Constitution V Gate 1 automatisiert pruefbar.
-- Konsequenz: Deploy-per-CI bleibt Idee (Kap. 11 T-B4). Details in [ADR-055](adr/ADR-055-CI-GitHub-Actions.md).
+- Konsequenz: Deployment blieb zunaechst eine Idee. Spaeter wurde ein separater Workflow fuer Merges nach `main` mit manueller Freigabe eingefuehrt; der CI-Testlauf selbst deployt weiterhin nicht. Details zum urspruenglichen Entscheid in [ADR-055](adr/ADR-055-CI-GitHub-Actions.md).
 
 ## 9.44 Nachtrag Spec 012: Backend versteht `frames.json` v1.1
 

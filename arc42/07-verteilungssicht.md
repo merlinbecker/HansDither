@@ -14,7 +14,7 @@ Hans Dither besteht aus zwei unabhaengig deploybaren Teilen: dem
 | Lokaler Datastore | Persistente Bilder + Previews unter `saves/` |
 | Sync-Backend (`www.hans-dither.de`) | Shared Hosting (all-inkl.com): PHP + MySQL; nimmt Pairing/Login/Upload entgegen, rendert PNG/GIF on-demand, liefert eine Ansichts-Webseite je UID |
 | Browser (Import-Seite) | Laedt `/import` vom Sync-Backend (Cropper.js 1.6.2 lokal unter `assets/vendor/`, `dither.js`); ersetzt das entfernte `Tools/Importer/` (Spec 012) |
-| GitHub Actions (CI, Spec 012) | `.github/workflows/ci.yml`: Lua 5.4 Headless-Tests, PHP 8.1/8.3 Lint + datenbankfreie Tests, node-Syntax + Dither-Tests bei jedem Push — **kein Deployment** (ADR-055) |
+| GitHub Actions | `.github/workflows/ci.yml`: Tests bei Push/PR; `.github/workflows/deploy-backend.yml`: Backend-Deployment nach Merge auf `main` und Freigabe des production-Environments |
 
 ### Verbindungskanaele
 - Client <-> Display/Input/Sensor: Playdate SDK API
@@ -43,16 +43,17 @@ Hans Dither besteht aus zwei unabhaengig deploybaren Teilen: dem
 | `images/*` | Bundle-Asset, zur Laufzeit als imagetable/image geladen |
 | `saves/*` | Laufzeitpersistenz im Datastore |
 | `backend/` (index.php, `includes/`, `public/`, `sql/migrations/`) | PHP-Anwendung auf dem Shared Hosting; Schema-Migrationen unter `backend/sql/migrations/` |
-| `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | SFTP-Deployment des Backends nach all-inkl.com; Secrets ausschliesslich lokal (`.deploy.env.example` als Vorlage). Erzeugt seit Spec 012 zusaetzlich die Rewrite-Regeln `^sync/images$`, `^sync/(sheet|frames)/…$` -> `public/sync.php` und `^import$` -> `public/import.php`; `assets/vendor/` wird mit hochgeladen. Manuell vom Nutzer ausgefuehrt |
+| `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | FTPS- oder SSH-Deployment nach all-inkl.com. Erzeugt Rewrite-Regeln und laedt `assets/vendor/` mit hoch; lokal oder im freigegebenen GitHub-Deployment ausfuehrbar |
 | `backend/assets/vendor/cropperjs-1.6.2/` | Drittbibliothek (MIT), lokal ausgeliefert, weil die CSP `script-src 'self'` erzwingt |
 | `.github/workflows/ci.yml` | CI auf GitHub-Runnern (ubuntu-latest) |
+| `.github/workflows/deploy-backend.yml` | FTPS-Deployment nach Merge auf `main`, mit Freigabe und Secrets im GitHub-Environment `production` |
 
 ## 7.4 Qualitaets-/Leistungsmerkmale der Verteilung
 
 - **Offline-Kern:** der gesamte Editier-/Speicher-Flow braucht keine Netzverbindung; nur die explizite Sync-Geste kontaktiert das Backend.
 - **Eine Koordinatenebene:** Client-Anzeige und Persistenz arbeiten beide nativ auf 400x240 mit 16x16-Tiles (AD-016) — keine getrennten Darstellungsebenen mehr.
 - **Backend bewusst schlank:** kein Framework, PNG/GIF on-demand statt bei jedem Upload, Rate-Limiting und feste Groessenlimits (Spec 007) fuer den Shared-Hosting-Betrieb.
-- **Secrets-Trennung:** Deployment-Zugangsdaten liegen nur in der nicht versionierten `backend/.deploy.env`; das Repo enthaelt nur das `*.example`.
+- **Secrets-Trennung:** Zugangsdaten liegen lokal in der nicht versionierten `backend/.deploy.env` bzw. als GitHub-Environment-Secrets; das Repo enthaelt nur das `*.example`.
 - Hardwaregrenzen des Clients (CPU/RAM) erzwingen einfache Datenstrukturen und gezielte Redraw-Strategien.
 
 ## Spec 010 8./9. Runde — keine Aenderung an dieser Sicht
@@ -65,7 +66,7 @@ oder extern konfiguriert wuerde.
 
 ## Spec 012 — Sync in beide Richtungen, Import, CI
 
-- Neue Routen werden **nur** ueber die von `deploy.sh` generierte `.htaccess` aktiv; nach dem Merge muss der Nutzer `./deploy.sh` ausfuehren. Keine DB-Migration (Hash und Name werden aus den Dateien abgeleitet).
+- Neue Routen werden **nur** ueber die von `deploy.sh` generierte `.htaccess` aktiv. Das Deployment nach Merge erfordert eine Freigabe im GitHub-Environment; alternativ kann das Skript lokal ausgefuehrt werden.
 - Die CI ist der Testlauf des Bau-Servers (dort gibt es weder Lua noch PHP noch das Playdate-SDK). Der `pdc`-Build bleibt ein lokaler Schritt (Constitution V Gate 2).
-- **Idee (nicht umgesetzt):** ein spaeteres Deployment per CI (z. B. manuell ausgeloester Workflow mit Secrets im GitHub-Environment) — siehe Kap. 11, T-B4. Bewusst nicht Teil von Spec 012: das Deployment schreibt auf Produktion und braucht Zugangsdaten.
+- Das separate FTPS-Deployment provisioniert die Datenbank nicht automatisch; gegebenenfalls muessen Migrationen vorab manuell eingespielt werden (siehe `backend/TESTING.md`).
 

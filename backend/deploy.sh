@@ -345,6 +345,7 @@ if [ "$PREPARE_ONLY" = false ]; then
 set ftp:ssl-force true
 set ftp:ssl-protect-data true
 set ssl:verify-certificate yes
+set cmd:fail-exit true
 cd $REMOTE_ROOT
 
 mirror --reverse --delete --use-cache --parallel=1 --exclude-glob .deploy.env* --exclude-glob deploy.sh --exclude-glob *.md --exclude-glob .git* --exclude-glob .DS_Store --exclude-glob hansdither_schema.sql --exclude-glob uploads/ . .

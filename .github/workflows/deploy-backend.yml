@@ -1,0 +1,89 @@
+name: Backend deployment
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-production
+  cancel-in-progress: false
+
+jobs:
+  check-approval:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Freigaberegel pruefen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/production" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length == 1 and (.[0].reviewers | length == 1 and .[0].type == "User" and .[0].reviewer.login == "merlinbecker")' \
+            | grep -qx true; then
+            echo "::error::Environment production muss ausschliesslich merlinbecker als Required Reviewer haben."
+            exit 1
+          fi
+
+  deploy:
+    needs: check-approval
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://www.hans-dither.de
+    steps:
+      - name: Aktuellen Merge pruefen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$current_sha" != "$MERGE_SHA" ]; then
+            echo "::error::main hat sich seit diesem Merge geaendert; veraltetes Deployment abgebrochen."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - name: lftp installieren
+        run: sudo apt-get update -q && sudo apt-get install -y -q lftp
+      - name: Backend deployen
+        working-directory: backend
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASS: ${{ secrets.SFTP_PASS }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          REMOTE_ROOT: ${{ secrets.REMOTE_ROOT }}
+        run: |
+          umask 077
+          {
+            printf 'SFTP_HOST=%q\n' "$SFTP_HOST"
+            printf 'SFTP_USER=%q\n' "$SFTP_USER"
+            printf 'SFTP_PASS=%q\n' "$SFTP_PASS"
+            printf 'SFTP_PORT=%q\n' "${SFTP_PORT:-21}"
+            printf 'DB_HOST=%q\n' "$DB_HOST"
+            printf 'DB_USER=%q\n' "$DB_USER"
+            printf 'DB_PASS=%q\n' "$DB_PASS"
+            printf 'DB_NAME=%q\n' "$DB_NAME"
+            printf 'DB_PORT=%q\n' "${DB_PORT:-3306}"
+            printf 'REMOTE_ROOT=%q\n' "$REMOTE_ROOT"
+          } > .deploy.env
+          ./deploy.sh
+      - name: Sync-Endpunkt pruefen
+        run: |
+          status=$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{http_code}' https://www.hans-dither.de/sync/images)
+          if [ "$status" != "401" ]; then
+            echo "::error::Sync-Endpunkt lieferte HTTP $status statt 401."
+            exit 1
+          fi
