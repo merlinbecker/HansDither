@@ -43,7 +43,7 @@
 
 - [x] T017 Lokal: Lua-Syntax aller Dateien, `node --check`, Dither-Tests (Lua/PHP laufen nur in der CI)
 - [x] T018 Push, CI grün (`gh run list --branch 014-sync-code-anzeige`); Fehler beheben
-- [ ] T019 `pdc`-Gate: OFFEN — beim Nutzer (kein SDK auf dem Bau-Server)
+- [x] T019 `pdc`-Gate: in der CI (Workflow „Playdate build“, Spec 016) grün, Artefakt `HansDither-<sha>.pdx.zip`; lokaler Build beim Nutzer optional
 - [ ] T020 Gerätetest nach quickstart.md — OFFEN beim Nutzer
 
 ## Phase 7: Doku
