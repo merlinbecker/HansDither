@@ -412,6 +412,10 @@ check(SyncApi::handle('POST', '/sync/images', 'tok', $deps)['status'] === 405, '
 check(SyncApi::handle('GET', '/sync/nope', 'tok', $deps)['status'] === 404, 'unbekannte Route -> 404');
 $res = SyncApi::handle('GET', '/sync/images', 'tok', $deps);
 $list = json_decode($res['body'], true);
+// Spec 018: JSON mit Content-Length (sonst chunked bei keep-alive)
+check(($res['headers']['Content-Length'] ?? null) === (string)strlen($res['body']), 'Liste: Content-Length = Body-Länge');
+$err = SyncApi::handle('GET', '/sync/images', null, $deps);
+check(($err['headers']['Content-Length'] ?? null) === (string)strlen($err['body']), 'Fehlerantwort: Content-Length gesetzt');
 check($res['status'] === 200 && count($list['images']) === 2, 'Liste mit 2 Projekten');
 check($list['images'][0]['id'] === $uuidB, 'sortiert nach last_edited absteigend');
 $hero = $list['images'][1];

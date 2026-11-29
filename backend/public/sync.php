@@ -27,6 +27,9 @@ $response = SyncApi::handle($method, (string)$path, $token, [
 
 http_response_code($response['status']);
 foreach ($response['headers'] as $name => $value) {
+    if ($name === 'Content-Length' && SyncApi::mayCompress()) {
+        continue; // Spec 018: Länge wäre nach PHP-Kompression falsch
+    }
     header($name . ': ' . $value);
 }
 echo $response['body'];
