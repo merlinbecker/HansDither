@@ -16,6 +16,10 @@
 - Q: Braucht das Löschen eines Bildes eine Bestätigung? → A: Ja — einfacher Bestätigungsdialog (A bestätigt, B bricht ab) vor dem endgültigen Löschen; es gibt kein Undo.
 - Q: In welcher Reihenfolge werden die Bilder im Auswahlraster sortiert? → A: Zuletzt bearbeitet zuerst; der "Neues Bild"-Eintrag steht am Ende der Liste.
 
+### Session 2026-11-29 (Nachtrag, Feature-Branch `feature/0.4`)
+
+- Q: Soll der Startscreen weiter das zuletzt bearbeitete Bild als Hintergrund zeigen? → A: **Nein.** Nutzer-Feedback: „Der Startscreen sollte jetzt erst mal nur ein Dithering-Bild zeigen und nicht mehr das zuletzt bearbeitete Bild, weil das komisch aussieht.“ Der Startscreen zeigt ab sofort **immer** ein festes Dithering-Bild — einen prozedural gezeichneten Bayer-8×8-Verlauf von Weiß nach Schwarz (16 senkrechte Streifen à 25 px, SDK `gfx.setDitherPattern`). US2/FR-002 sind entsprechend ersetzt (siehe unten); `ImageStore.getLastEditedPreview()` und `lastEditedId` bleiben im Speicherformat (Spec 001, C-01) erhalten, werden vom Startscreen aber nicht mehr gelesen.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Vom Start direkt ins Bild (Priority: P1)
@@ -34,7 +38,13 @@ Als Nutzer starte ich die App, sehe den Startscreen mit Titel und Versionshinwei
 
 ---
 
-### User Story 2 - Letztes Bild als Startscreen-Hintergrund (Priority: P3)
+### User Story 2 - Festes Dithering-Bild als Startscreen-Hintergrund (Priority: P3) — *ersetzt am 2026-11-29*
+
+> **Nachtrag 2026-11-29**: Die ursprüngliche Story (zuletzt bearbeitetes Bild als Hintergrund, Text unten erhalten zur Nachvollziehbarkeit) ist **ersetzt**. Neu gilt: Der Startscreen zeigt bei jedem Start dasselbe feste Dithering-Bild (Dither-Verlauf Weiß → Schwarz), unabhängig vom Bildbestand.
+>
+> **Acceptance (neu)**: (1) **Given** beliebig viele gespeicherte Bilder (auch keins), **When** der Startscreen erscheint, **Then** ist der Dither-Verlauf zu sehen und die Texte bleiben auf weißen Panels lesbar. (2) Kein Bildinhalt des Nutzers erscheint auf dem Startscreen.
+
+*Ursprüngliche Fassung (ersetzt):*
 
 Als wiederkehrender Nutzer sehe ich beim App-Start mein zuletzt gemaltes Bild als Hintergrund des Startscreens — meine Arbeit begrüßt mich.
 
@@ -85,7 +95,7 @@ Als Nutzer verwalte ich meine Bilder über das Systemmenü des Auswahlscreens: e
 ### Edge Cases
 
 - Was passiert bei frischer Installation ohne Bilder? Der Auswahlscreen zeigt einen "Neues Bild"-Einstieg; der Startscreen nutzt den Default-Hintergrund.
-- Was passiert, wenn das zuletzt bearbeitete Bild gelöscht wurde? Der Startscreen fällt auf das nächstjüngste Bild oder den Default-Hintergrund zurück — kein Absturz, kein leerer Hintergrund.
+- Was passiert, wenn das zuletzt bearbeitete Bild gelöscht wurde? Seit dem Nachtrag 2026-11-29 irrelevant: der Startscreen liest keine Bilddaten mehr, sondern zeigt immer den Dither-Verlauf.
 - Was passiert, wenn ein Vorschaubild fehlt oder beschädigt ist? Der Kreis zeigt einen neutralen Platzhalter; Auswahl und Öffnen bleiben möglich.
 - Was passiert beim Löschen des letzten verbliebenen Bildes? Das Raster zeigt danach wieder den Leerzustand mit "Neues Bild"-Einstieg.
 - Wie verhält sich das Scrollen an den Rändern (erste Zeile nach oben, letzte Zeile nach unten)? Navigation stoppt am Anfang; am Ende folgt der "Neues Bild"-Eintrag als letztes Element.
@@ -96,7 +106,7 @@ Als Nutzer verwalte ich meine Bilder über das Systemmenü des Auswahlscreens: e
 ### Functional Requirements
 
 - **FR-001**: Der Startscreen MUSS die Texte "Hans Dither, 1 bit Pixel 'n Tile Editor" sowie "Version 0.3.0 - still under development - Press A" anzeigen; die Versionsangabe folgt den App-Metadaten.
-- **FR-002**: Der Startscreen MUSS, sofern mindestens ein Bild existiert, das zuletzt bearbeitete Bild als Hintergrund anzeigen; andernfalls den Dither-Default-Hintergrund.
+- **FR-002** *(geändert 2026-11-29)*: Der Startscreen MUSS immer ein festes Dithering-Bild als Hintergrund anzeigen (Dither-Verlauf Weiß → Schwarz, prozedural per SDK gezeichnet); er DARF NICHT das zuletzt bearbeitete Bild zeigen. *(Vorher: zuletzt bearbeitetes Bild, sonst Dither-Default.)*
 - **FR-003**: A auf dem Startscreen MUSS direkt zum Auswahlscreen führen.
 - **FR-004**: Der Auswahlscreen MUSS der einzige Auswahlscreen der App sein; ein separater Rooms-Auswahlscreen DARF NICHT mehr existieren.
 - **FR-005**: Der Auswahlscreen MUSS Bilder als 3×3-Raster aus Kreisen darstellen; jeder Kreis zeigt das Vorschaubild des Bildes in Originalgröße kreisförmig maskiert.

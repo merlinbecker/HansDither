@@ -134,9 +134,10 @@
 ## 9.18 AD-018: Flache Bilder statt Games/Rooms-Hierarchie
 
 - Status: umgesetzt (v0.3.0), ersetzt die LoadRoom-Ebene aus AD-001; mit der Entfernung von LoadRoom/LoadRoomGrid abgeschlossen (SelectionRoom statt GameRoom-Umbau)
-- Entscheidung: Es gibt nur noch flache "Bilder" in unbegrenzter Anzahl. Ein einziger Auswahlscreen (3x3-Raster aus Kreisen mit maskierten Thumbnails, endloses Scrollen) fuehrt direkt in den Editor; der Startscreen zeigt das zuletzt bearbeitete Bild als Hintergrund. Verwaltung (Neu/Kopieren/Loeschen) laeuft ueber das Systemmenue.
+- Entscheidung: Es gibt nur noch flache "Bilder" in unbegrenzter Anzahl. Ein einziger Auswahlscreen (3x3-Raster aus Kreisen mit maskierten Thumbnails, endloses Scrollen) fuehrt direkt in den Editor; der Startscreen zeigt das zuletzt bearbeitete Bild als Hintergrund (seit Spec 002 Nachtrag 2026-11-29 ersetzt: fester Dither-Verlauf, siehe unten). Verwaltung (Neu/Kopieren/Loeschen) laeuft ueber das Systemmenue.
 - Begruendung: Die Games/Rooms-Zwischenebene erzeugte Navigationskosten ohne Mehrwert fuer einen Bild-Editor; feste 6er-Grenzen (R-04) entfallen.
 - Konsequenz: LoadRoom/LoadRoomGrid entfallen; GameRoom wird zum Bild-Auswahlscreen umgebaut; Vorschaubilder und "zuletzt bearbeitet"-Markierung kommen aus dem neuen Speicherformat.
+- Nachtrag 2026-11-29 (Spec 002, v0.4): Der Startscreen zeigt nicht mehr das zuletzt bearbeitete Bild (Nutzer-Feedback: wirkte "komisch"), sondern immer einen prozedural gezeichneten Bayer-8x8-Dither-Verlauf (16 Streifen, gfx.setDitherPattern — SDK-First, kein Asset). lastEditedId bleibt im Index (Spec 001 C-01) erhalten, wird vom TitleRoom aber nicht mehr gelesen.
 
 ## 9.19 AD-019: Crank steuert Animationsframes, B+Crank die Zoomstufen
 

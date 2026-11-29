@@ -14,7 +14,7 @@ Manuelle Simulator-Szenarien. Referenzen: [contracts/selection-ui.md](contracts/
 1. Frische Installation (Datenordner leeren), App starten.
 2. **Erwartet**: Dither-Hintergrund; Texte "Hans Dither, 1 bit Pixel 'n Tile Editor" und "Version 0.3.0 - still under development - Press A"; A führt zum Auswahlscreen mit Neu-Eintrag.
 3. Ein Bild anlegen/bearbeiten, App neu starten.
-4. **Erwartet**: Startscreen zeigt dieses Bild als Hintergrund; Panels bleiben lesbar.
+4. **Erwartet** *(geändert 2026-11-29)*: Startscreen zeigt weiterhin den festen Dither-Verlauf (Weiß → Schwarz), NICHT das bearbeitete Bild; Panels bleiben lesbar.
 
 ## Szenario 2: 3×3-Raster, Maskierung, Scrollen (SC-002, SC-003, FR-005..FR-007, US3)
 
@@ -40,7 +40,7 @@ Manuelle Simulator-Szenarien. Referenzen: [contracts/selection-ui.md](contracts/
 ## Szenario 5: Leerzustand und Grenzfälle (FR-011, FR-012, Edge Cases)
 
 1. Alle Bilder löschen.
-2. **Erwartet**: Raster zeigt nur den Neu-Eintrag (selektiert); Startscreen fällt auf Dither-Hintergrund zurück.
+2. **Erwartet**: Raster zeigt nur den Neu-Eintrag (selektiert); Startscreen zeigt den Dither-Verlauf (wie immer).
 3. Bei geschlossener App `preview.pdi` eines Bildes löschen; App starten.
 4. **Erwartet**: Betroffener Kreis zeigt Platzhalter; Auswahl/Öffnen funktioniert weiter.
 5. Während des Bestätigungsdialogs D-Pad/A/B-Kombinationen und Crank testen.

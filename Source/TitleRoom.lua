@@ -1,10 +1,10 @@
 -- TitleRoom.lua — Startscreen (Splash).
 --
--- Zeigt das zuletzt bearbeitete Bild als Hintergrund (Spec 002 US2) plus
--- Titel-/Versionszeilen und wartet auf A. Der Raum ist eine Einbahnstraße:
+-- Zeigt einen festen Dither-Verlauf als Hintergrund (Spec 002 US2, Nachtrag
+-- 2026-11-29: nicht mehr das zuletzt bearbeitete Bild) plus Titel-/
+-- Versionszeilen und wartet auf A. Der Raum ist eine Einbahnstraße:
 -- Es geht nur vorwärts zum SelectionRoom, nie zurück hierher.
 import "CoreLibs/graphics"
-import "ImageStore"
 
 local gfx = playdate.graphics
 local SCREEN_WIDTH = 400
@@ -32,22 +32,36 @@ local function getMetadataRows()
     }
 end
 
--- Fallback-Hintergrund: 50%-Grau als Bayer-Dithering
--- (SDK: gfx.setDitherPattern(alpha, ditherType) wirkt auf folgende fills)
-local function drawCheckerBackground()
-    gfx.setDitherPattern(0.5, gfx.image.kDitherTypeBayer8x8)
-    gfx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
-    gfx.setColor(gfx.kColorBlack)
+-- Hintergrund (Spec 002 Nachtrag 2026-11-29, FR-002 neu): ein festes
+-- Dithering-Bild statt des zuletzt bearbeiteten Bildes — das wirkte als
+-- Begruessung "komisch" (Nutzer-Feedback). Gezeichnet wird ein Dither-
+-- Verlauf von Weiss nach Schwarz in DITHER_STEPS senkrechten Streifen, rein
+-- mit SDK-Mitteln: gfx.setDitherPattern(alpha, ditherType) legt ein
+-- Bayer-8x8-Muster ueber die folgenden fills (bei Zeichenfarbe Schwarz gilt:
+-- alpha 0 = transparent, 1 = deckend). Kein Asset, kein ImageStore-Zugriff.
+TitleRoom.DITHER_STEPS = 16
+
+-- Alpha-Werte des Verlaufs (0 .. 1, links nach rechts), ausgelagert, damit
+-- der Headless-Test die Monotonie pruefen kann.
+function TitleRoom.ditherAlphas()
+    local alphas = {}
+    for i = 1, TitleRoom.DITHER_STEPS do
+        alphas[i] = (i - 1) / (TitleRoom.DITHER_STEPS - 1)
+    end
+    return alphas
 end
 
--- Hintergrund: zuletzt bearbeitetes Bild, sonst Dither-Fallback (Spec 002 US2)
 function TitleRoom:drawBackground()
-    local preview = ImageStore.getLastEditedPreview()
-    if preview then
-        preview:draw(0, 0)
-    else
-        drawCheckerBackground()
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+    gfx.setColor(gfx.kColorBlack)
+    local stripeWidth = math.ceil(SCREEN_WIDTH / TitleRoom.DITHER_STEPS)
+    for i, alpha in ipairs(TitleRoom.ditherAlphas()) do
+        gfx.setDitherPattern(alpha, gfx.image.kDitherTypeBayer8x8)
+        gfx.fillRect((i - 1) * stripeWidth, 0, stripeWidth, SCREEN_HEIGHT)
     end
+    -- setColor hebt das Muster wieder auf (solide Farbe fuer die Panels)
+    gfx.setColor(gfx.kColorBlack)
 end
 
 -- Weißer Balken mit schwarzem Text (die "Panels" des Startscreens)

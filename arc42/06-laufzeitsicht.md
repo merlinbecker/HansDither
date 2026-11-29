@@ -23,7 +23,7 @@ sequenceDiagram
 ```
 
 1. Runtime startet und importiert alle Rooms.
-2. main.lua setzt TitleRoom als currentRoom und registriert Input-Handler.
+2. main.lua setzt TitleRoom als currentRoom und registriert Input-Handler; der TitleRoom zeichnet einen festen Dither-Verlauf als Hintergrund (keine Bilddaten, Spec 002 Nachtrag 2026-11-29).
 3. A in TitleRoom wechselt zum SelectionRoom (Einbahnstrasse: kein Weg zurueck zum Splash).
 4. Nutzer waehlt ein bestehendes Bild oder erstellt ein neues (A auf Neu-Eintrag oder Systemmenue; Namenseingabe ueber das SDK-Keyboard, Commit/Abbruch via keyboardWillHideCallback).
 5. SelectionRoom ruft EditorRoom:setImage(id) und wechselt zum EditorRoom.

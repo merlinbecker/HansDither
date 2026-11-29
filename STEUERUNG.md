@@ -120,8 +120,8 @@ Kein Redo.
 
 ## 1. TitleRoom – Startscreen
 
-**Zweck:** Splash-Screen. Zeigt das zuletzt bearbeitete Bild als Hintergrund
-(sonst ein Dither-Grau), darüber Titel-, Build- und Versionszeile, unten
+**Zweck:** Splash-Screen. Zeigt ein festes Dithering-Bild (Verlauf von Weiß
+nach Schwarz) als Hintergrund, darüber Titel-, Build- und Versionszeile, unten
 „Press A".
 
 **Was man tun kann:** nur weiter zum Auswahlscreen.

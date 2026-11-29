@@ -47,7 +47,7 @@ Nutzen: geringer Overhead auf limitierter Hardware, eine einzige Koordinateneben
 - Ein Bild wird nativ gespeichert (AD-017, Constitution II): saves/<id>/sheet.pdi (deduplizierte 16x16-Tiles als PDI), frames.json (375 Tile-Indizes je Frame, max. 12 Frames), preview.pdi (Vorschaubild aus Frame 1).
 - Tiles werden vor dem Speichern via FNV-1a-Hash dedupliziert; kein Tile wird doppelt abgelegt.
 - Die Laufzeitrepraesentation imageData = {id, name, imagetable, frames, hashIndex} entsteht beim Laden (Sheet-Slicing) und ist die einzige Datenquelle des Editors.
-- Der Index (saves/index) wird als letzte Save-Phase aktualisiert (C-06) und traegt lastEditedId fuer den Startscreen.
+- Der Index (saves/index) wird als letzte Save-Phase aktualisiert (C-06) und traegt lastEditedId (seit Spec 002 Nachtrag 2026-11-29 nicht mehr vom Startscreen gelesen; der zeigt einen festen Dither-Verlauf).
 - Datei-Endungen vergibt der SDK-Datastore selbst (.json bei write/read, .pdi bei writeImage/readImage); im Code stehen Pfade daher ohne Endung. Geloescht wird deshalb der komplette Bild-Ordner rekursiv (playdate.file.delete(path, true)) statt einzelner Dateien.
 
 Nutzen: schnelle SDK-native Ladepfade ohne eigene Parser; Unabhaengigkeit vom Pulp-Oekosystem.

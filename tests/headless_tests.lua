@@ -3897,6 +3897,31 @@ do
     EditorRoom.currentZoomContext = realCtx
 end
 
+-- ── TitleRoom: fester Dither-Hintergrund (Spec 002 Nachtrag 2026-11-29) ─────
+
+section("TitleRoom: Startscreen zeigt festes Dither-Bild statt des zuletzt bearbeiteten Bildes")
+do
+    dofile("Source/TitleRoom.lua")
+    local ditherCalls = {}
+    rawset(playdate.graphics, "setDitherPattern", function(alpha, ditherType)
+        table.insert(ditherCalls, alpha)
+    end)
+    -- Der strikte ImageStore-Mock kennt getLastEditedPreview NICHT: ein
+    -- Rueckfall auf das zuletzt bearbeitete Bild wuerde hier einen Fehler werfen.
+    local ok, err = pcall(function() TitleRoom:drawBackground() end)
+    check(ok, "drawBackground laeuft ohne ImageStore-Zugriff (" .. tostring(err) .. ")")
+    check(#ditherCalls == TitleRoom.DITHER_STEPS,
+        "drawBackground zeichnet " .. TitleRoom.DITHER_STEPS .. " Dither-Streifen")
+    local monotone = true
+    for i = 2, #ditherCalls do
+        if ditherCalls[i] < ditherCalls[i - 1] then monotone = false end
+    end
+    check(monotone and ditherCalls[1] == 0 and ditherCalls[#ditherCalls] == 1,
+        "Dither-Verlauf steigt monoton von 0 (weiss) bis 1 (schwarz)")
+    check((400 / TitleRoom.DITHER_STEPS) % 1 == 0, "Streifen fuellen die 400 px Breite lueckenlos")
+    rawset(playdate.graphics, "setDitherPattern", nil)
+end
+
 -- ── Ergebnis ──────────────────────────────────────────────────────────────────
 
 print("")
