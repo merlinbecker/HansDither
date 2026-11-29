@@ -104,13 +104,15 @@ jobs:
         with:
           name: ${{ needs.build.outputs.zip }}
           path: dist
+          # Nicht-archiviertes Artefakt: das ZIP selbst behalten, nicht entpacken.
+          skip-decompress: true
 
       - name: Inhalt prüfen
         env:
           ZIP: ${{ needs.build.outputs.zip }}
         run: |
           set -euo pipefail
-          ls -la dist
+          ls -laR dist
           test -f "dist/$ZIP" || { echo "::error::dist/$ZIP fehlt (ZIP im ZIP?)"; exit 1; }
           unzip -tq "dist/$ZIP"
           unzip -Z1 "dist/$ZIP" > entries.txt
@@ -137,6 +139,8 @@ jobs:
         with:
           name: ${{ needs.build.outputs.zip }}
           path: dist
+          # Nicht-archiviertes Artefakt: das ZIP selbst behalten, nicht entpacken.
+          skip-decompress: true
 
       - name: ZIP an Release hängen
         env:
