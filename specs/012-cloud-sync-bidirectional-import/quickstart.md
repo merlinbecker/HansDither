@@ -6,6 +6,7 @@ Auf dem Bau-Server gibt es kein Playdate-SDK. Automatisch geprüft sind: Headles
 
 1. `Source/pdxinfo` steht auf `buildNumber=43` (Constitution V Gate 2). `pdc Source "Hans Dither.pdx"` muss fehlerfrei laufen.
 2. Backend: `cd backend && ./deploy.sh` (erzeugt die neue `.htaccess` mit den Routen `/sync/*` und `/import`, lädt `assets/vendor/cropperjs-1.6.2/` mit hoch). Keine DB-Migration nötig.
+   > **Erratum (Spec 019):** Das galt nur für einen Arbeitsstand mit den Dateien. Die Root-`.gitignore` (`vendor/`) hat `backend/assets/vendor/` nie ins Repo gelassen; `/import` lieferte deshalb 404 für Cropper.js. Seit Spec 019 liegen die Dateien im Repo, deploy.sh führt `assets/vendor` in `ASSET_DIRS` und bricht bei fehlenden Assets ab. Prüfung: `specs/019-import-cropper-vendor/quickstart.md`.
 3. Kurz prüfen: `curl -s -o /dev/null -w "%{http_code}\n" https://www.hans-dither.de/sync/images` → `401`.
 
 ## 1. Gerätetest-Checkliste (Simulator und Gerät)

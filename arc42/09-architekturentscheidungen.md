@@ -385,3 +385,10 @@
 - Entscheidung: `GET /sync/images` ohne keep-alive; keep-alive-Antwort ohne `Content-Length` → Verbindung verwerfen, keep-alive bis Neustart aus; Ende zusaetzlich per Abschluss-Chunk, Ruhe + JSON, harte Grenze 20 s; Chunk-Rahmen dekodieren; `json.decode` geschuetzt; Abgleich-Fehler sichtbar (offline still); Debug-Ansicht per A im Code-Screen; Backend setzt `Content-Length`.
 - Begruendung: Apache antwortet bei keep-alive chunked; SDK erkennt das Ende laut Doku nur mit `Content-Length` sicher. Server-Projekte erschienen seit Spec 017 nicht mehr, ohne Hinweis.
 - Konsequenz: R-50 aktualisiert; Backend-Deploy empfohlen, nicht noetig. Details in [ADR-064](adr/ADR-064-Antwortende-ohne-Content-Length-und-Debug-Ansicht.md).
+
+## 9.54 AD-065: Browser-Bibliotheken im Repo, Asset-Pruefung in CI und Deploy (Spec 019)
+
+- Status: umgesetzt (Spec 019), Pruefung nach dem naechsten Backend-Deployment offen
+- Entscheidung: Cropper.js 1.6.2 unveraendert aus dem geprueften npm-Tarball unter `backend/assets/vendor/` eingecheckt (`.gitignore`-Ausnahme); `deploy.sh` mit `ASSET_DIRS` inkl. `assets/vendor`, Abbruch bei fehlenden referenzierten Assets, MIME fuer `.js`/`.css`, Nachpruefung der Cropper-URLs; CI prueft Referenzen gegen Repo, `ASSET_DIRS` und Deploy-Workflow.
+- Begruendung: Die Composer-Regel `vendor/` liess die Dateien aus Spec 012 nie ins Repo; `/import` lieferte 404, ohne dass ein Test anschlug.
+- Konsequenz: R-39 praezisiert; Fremdcode-Updates nur per Spec mit neuen Pruefsummen. Details in [ADR-065](adr/ADR-065-Vendor-Assets-im-Repo-und-Deploy-Pruefung.md).

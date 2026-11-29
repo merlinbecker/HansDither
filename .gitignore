@@ -25,6 +25,8 @@ scripts/deploy/.env
 
 # PHP/Composer
 vendor/
+# Ausnahme: eingecheckte Browser-Bibliotheken des Backends (Spec 019)
+!backend/assets/vendor/
 *.log
 *.cache
 .env*

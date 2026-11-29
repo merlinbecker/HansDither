@@ -1,0 +1,22 @@
+Cropper.js 1.6.2 (MIT License, Copyright 2015-present Chen Fengyuan)
+https://github.com/fengyuanchen/cropperjs
+
+Quelle: npm-Paket cropperjs@1.6.2
+  Tarball: https://registry.npmjs.org/cropperjs/-/cropperjs-1.6.2.tgz
+  Uebernommen unveraendert: dist/cropper.min.js, dist/cropper.min.css, LICENSE
+
+Tarball-Integritaet (dist.integrity aus https://registry.npmjs.org/cropperjs/1.6.2,
+gegen den heruntergeladenen Tarball nachgerechnet, identisch, geprueft 2026-11-29):
+  sha512-nhymn9GdnV3CqiEHJVai54TULFAE3VshJTXSqSJKa8yXAKyBKDWdhHarnlIPrshJ0WMFTGuFvG02YjLXfPiuOA==
+  sha1 (dist.shasum): d1a5d627d880581cca41b7901f06923500e4201b
+
+sha256 der Dateien in diesem Ordner:
+  6290a3fa581b17ccf4692cf3ec617a74ae65de88d9140c72d492ae9b47707efb  cropper.min.js
+  23679f552ce73499f817de22b5dcdd9e1e5a1e50cd9d77e34bbd31bf65a85186  cropper.min.css
+  eb917650781dcf06a60b97cba9b05bf583931ec2d311d8a5548a8dca90a57e0f  LICENSE
+
+Pruefen: cd backend/assets/vendor/cropperjs-1.6.2 && sha256sum cropper.min.js cropper.min.css LICENSE
+
+Lokal ausgeliefert statt per CDN: die CSP des Backends erlaubt nur 'self'
+(script-src/style-src), und es gibt keine Drittanbieter-Requests (Datenschutz).
+Siehe Spec 012 research.md R6, Spec 019, ADR-065.

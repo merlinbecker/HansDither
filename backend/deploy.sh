@@ -85,6 +85,26 @@ if [ "$PREPARE_ONLY" = false ] && [ -n "${SSH_HOST:-}" ] && [ -n "${SSH_USER:-}"
     exit 1
 fi
 
+# Asset-Ordner, die hochgeladen werden (Spec 019). backend/tests/run_tests.php
+# prueft, dass jeder von den Seiten referenzierte assets/-Ordner hier steht.
+ASSET_DIRS="assets/css assets/js assets/vendor"
+
+# Jede von public/ und includes/ referenzierte /assets/-Datei muss lokal
+# liegen. Sonst bricht der Deploy ab: rsync/mirror laufen mit --delete und
+# wuerden eine Kopie auf dem Server entfernen (Spec 019: Cropper.js fehlte).
+ASSET_MISSING=false
+while IFS= read -r asset; do
+    [ -z "$asset" ] && continue
+    if [ ! -f "$asset" ]; then
+        echo -e "${RED}❌ FEHLER: Asset fehlt: $asset${NC}"
+        ASSET_MISSING=true
+    fi
+done < <(grep -rhoE '(src|href)="/assets/[^"?#]+' public includes 2>/dev/null | sed -E 's/^(src|href)="\///' | sort -u)
+if [ "$ASSET_MISSING" = true ]; then
+    echo "   Referenzierte Dateien unter assets/ fehlen lokal (git pull? .gitignore?)."
+    exit 1
+fi
+
 echo -e "${GREEN}✅ Alle Checks bestanden!${NC}"
 
 # =============================================================================
@@ -113,7 +133,7 @@ echo ""
 # =============================================================================
 echo -e "${BLUE}📝 Schritt 2: Konfigurationsdateien erstellen...${NC}"
 
-mkdir -p includes public assets/css assets/js uploads storage
+mkdir -p includes public $ASSET_DIRS uploads storage
 
 # Fallback-Frontcontroller im Webroot, falls DirectoryIndex/Rewrite auf dem Host
 # anders konfiguriert ist als erwartet.
@@ -222,6 +242,15 @@ RewriteRule ^download/(pdi|json|png|tilemap|gif)/[A-Za-z0-9-]+$ public/download.
 RewriteRule ^sync/images$ public/sync.php [L]
 RewriteRule ^sync/(sheet|frames)/[A-Za-z0-9-]+$ public/sync.php [L]
 RewriteRule ^import$ public/import.php [L]
+
+# ===========================================
+# MIME-Typen fuer statische Assets (Spec 019): mit nosniff fuehrt der
+# Browser JS/CSS nur mit passendem Content-Type aus.
+# ===========================================
+<IfModule mod_mime.c>
+    AddType text/javascript .js
+    AddType text/css .css
+</IfModule>
 
 # ===========================================
 # Sicherheit / Fehlerbehandlung
@@ -376,6 +405,22 @@ EOF
         fi
     done
 
+    # Spec 019: Cropper.js muss als Datei mit passendem MIME-Typ ankommen
+    # (nur Warnung, z. B. wenn BASE_URL noch nicht auf den Server zeigt)
+    for asset in "assets/vendor/cropperjs-1.6.2/cropper.min.js|javascript" \
+                 "assets/vendor/cropperjs-1.6.2/cropper.min.css|text/css"; do
+        path="${asset%%|*}"; want="${asset##*|}"
+        result=$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "$BASE_URL/$path" || echo "000")
+        if [[ "$result" == 200\ *"$want"* ]]; then
+            echo -e "${GREEN}✅ $path ausgeliefert ($result)${NC}"
+        else
+            echo -e "${YELLOW}⚠️  $path: HTTP/Content-Type unerwartet ($result) — /import laedt Cropper.js nicht!${NC}"
+            if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+                echo "::warning::$path: HTTP/Content-Type unerwartet ($result)"
+            fi
+        fi
+    done
+
     if [ "$SECURITY_FAIL" = true ]; then
         echo -e "${RED}❌ DEPLOYMENT UNSICHER — bitte .htaccess/Serverkonfiguration prüfen!${NC}"
         exit 1
@@ -400,6 +445,7 @@ echo "  [ ] Datenbank: ${DB_STATUS:-VORBEREITET ($SQL_FILE)}"
 echo "  [ ] PHP GD-Bibliothek aktiviert (KAS → PHP-Einstellungen)"
 echo "  [ ] Test: $BASE_URL/ lädt die UID-Eingabeseite"
 echo "  [ ] Schnelltest: curl -I $BASE_URL/"
+echo "  [ ] Import: $BASE_URL/assets/vendor/cropperjs-1.6.2/cropper.min.js liefert JS (200), /import ohne Konsolenfehler"
 echo ""
 
 echo -e "${RED}⚠️  SICHERHEIT:${NC}"

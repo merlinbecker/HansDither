@@ -52,7 +52,7 @@
 - [x] T023 [US3] `backend/includes/image_import.php`: `sanitizeName`, `validatePngUpload`, `decodeToRows` (GD, 1-Bit), `buildProject`
 - [x] T024 [US3] `UploadHandler::persistProject` (gemeinsamer Speicherpfad Upload/Import, Row-Lock, Limit, Auto-Suffix)
 - [x] T025 [US3] `backend/public/import.php` (I-01/I-02) + Rewrite-Regel; Link „Bild importieren“ und Projektname in `/images`
-- [x] T026 [P] [US3] Cropper.js 1.6.2 nach `backend/assets/vendor/cropperjs-1.6.2/` (min.js, min.css, LICENSE; SHA-512 geprüft)
+- [x] T026 [P] [US3] Cropper.js 1.6.2 nach `backend/assets/vendor/cropperjs-1.6.2/` (min.js, min.css, LICENSE; SHA-512 geprüft) — **Erratum:** wegen `.gitignore` (`vendor/`) nie eingecheckt, nachgeholt in Spec 019
 - [x] T027 [P] [US3] `backend/assets/js/dither.js` (Graustufen, Helligkeit/Kontrast, FS, Atkinson, Bayer 4/8, Schwelle, Unique-Tile-Zähler) + `backend/tests/dither_test.js` (node, in CI)
 - [x] T028 [US3] `backend/assets/js/import.js` + Styles
 - [x] T029 [US3] PHP-Tests Import (sanitizeName, PNG-Validierung, Quantisierung, Projektbau → Parser/Validierung)

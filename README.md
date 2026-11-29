@@ -63,7 +63,8 @@ the picture stays the same, and the order survives saving. The pause screen,
 the tile picker and the pipette show the same tile numbers.
 
 Third-party: [Cropper.js](https://github.com/fengyuanchen/cropperjs) 1.6.2 (MIT)
-in `backend/assets/vendor/`.
+in `backend/assets/vendor/cropperjs-1.6.2/` (unchanged npm `dist/` files;
+source, integrity and sha256 in `SOURCE.txt`, license in `LICENSE`).
 
 ## Build aus der CI laden
 
