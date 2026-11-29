@@ -44,6 +44,23 @@ the tile picker and the pipette show the same tile numbers.
 Third-party: [Cropper.js](https://github.com/fengyuanchen/cropperjs) 1.6.2 (MIT)
 in `backend/assets/vendor/`.
 
+## Build aus der CI laden
+
+No local Playdate SDK needed: every push and every pull request builds the game
+on GitHub Actions (workflow **Playdate build**, `.github/workflows/pdx-build.yml`).
+
+1. Open the run under **Actions** (or **Checks** in a pull request) and download
+   the artifact `HansDither-<commit>.pdx.zip` (GitHub login required, kept 30 days).
+   CLI: `gh run download <run-id> -R merlinbecker/HansDither`
+2. Upload the ZIP as-is at <https://play.date/account/sideload/>, then refresh
+   the Game Library on the Playdate.
+   Via USB instead: unzip, put the device into Data Disk mode and copy
+   `Hans Dither.pdx` into `Games/`.
+3. Version tags `v*` attach the same ZIP to the GitHub release of that tag.
+
+The SDK is downloaded from Panic for each run and is never cached or published
+(SDK license, see [ADR-061](arc42/adr/ADR-061-pdx-Build-in-der-CI.md)).
+
 ## Download & More Info
 
 [Hans Dither on itch.io](https://merlinbecker.itch.io/hans-dither)

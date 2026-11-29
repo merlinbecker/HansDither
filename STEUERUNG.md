@@ -417,3 +417,20 @@ Keine eigenen Einträge (die Einträge der Frame-Verwaltung sind hier aus).
 | … eine riskante Aktion zurücknehmen | **Schütteln** (links-rechts), dann **A** |
 | … ein Bild ins Web hochladen | Auswahl: Bild selektieren, **Kurbel vorwärts 720°** |
 | … Bilder aus dem Web holen | Auswahl: **Kurbel rückwärts 720°**, Bild wählen, **A** |
+
+---
+
+## Build aus der CI laden
+
+Für einen Gerätetest muss niemand mehr lokal bauen. Jeder Push und jeder Pull
+Request baut die App auf GitHub (Workflow **Playdate build**, Spec 016).
+
+1. Auf GitHub unter **Actions** (im PR unter **Checks**) den Lauf öffnen und das
+   Artefakt `HansDither-<commit>.pdx.zip` laden (Login nötig, 30 Tage verfügbar).
+   Per CLI: `gh run download <run-id> -R merlinbecker/HansDither`
+2. Das ZIP unverändert auf <https://play.date/account/sideload/> hochladen und am
+   Playdate die Game Library aktualisieren. Ohne Internet am Gerät: ZIP
+   entpacken, Playdate in den Data-Disk-Modus, `Hans Dither.pdx` nach `Games/`.
+3. Welcher Build läuft, zeigt die Build-Zeile im TitleRoom (`buildNumber` aus
+   `Source/pdxinfo`).
+4. Tags `v*` hängen dasselbe ZIP an das GitHub Release des Tags.

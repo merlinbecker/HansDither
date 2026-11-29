@@ -27,7 +27,7 @@ Hans Dither besteht aus zwei unabhaengig deploybaren Teilen: dem
 | Umgebung | Zweck |
 |---|---|
 | Entwicklungsumgebung (VS Code + Playdate SDK) | Codierung, `pdc`-Build, `lua tests/headless_tests.lua` |
-| CI (GitHub Actions, seit Spec 012) | Automatischer Testlauf je Push: Headless-Tests, `php -l` + `backend/tests/run_tests.php`, `node --check` + `backend/tests/dither_test.js`; kein `pdc` (SDK nicht auf Runnern) |
+| CI (GitHub Actions, seit Spec 012) | Automatischer Testlauf je Push: Headless-Tests, `php -l` + `backend/tests/run_tests.php`, `node --check` + `backend/tests/dither_test.js`. Seit Spec 016 zusaetzlich `pdc`-Build je Push/PR (`pdx-build.yml`, AD-061) |
 | Playdate Simulator | Schneller Funktions- und UI-Test ohne Hardwaretransfer |
 | Physische Playdate | Zielplattform fuer reale Bedienung mit Crank, Buttons und Schuettelgeste |
 | Backend: lokal / Staging | PHP-Built-in-Server bzw. Test-Vhost (siehe `backend/TESTING.md`) |
@@ -46,6 +46,7 @@ Hans Dither besteht aus zwei unabhaengig deploybaren Teilen: dem
 | `backend/deploy.sh` (+ `.deploy.env`, nicht im Repo) | FTPS- oder SSH-Deployment nach all-inkl.com. Erzeugt Rewrite-Regeln und laedt `assets/vendor/` mit hoch; lokal oder im freigegebenen GitHub-Deployment ausfuehrbar |
 | `backend/assets/vendor/cropperjs-1.6.2/` | Drittbibliothek (MIT), lokal ausgeliefert, weil die CSP `script-src 'self'` erzwingt |
 | `.github/workflows/ci.yml` | CI auf GitHub-Runnern (ubuntu-latest) |
+| `.github/workflows/pdx-build.yml` | `pdc`-Build auf ubuntu-latest; SDK je Lauf von download.panic.com (gepinnt, SHA-256), Artefakt `HansDither-<sha7>.pdx.zip`, bei Tag `v*` Release-Anhang (Spec 016) |
 | `.github/workflows/deploy-backend.yml` | FTPS-Deployment nach Merge auf `main`, mit Freigabe und Secrets im GitHub-Environment `production` |
 
 ## 7.4 Qualitaets-/Leistungsmerkmale der Verteilung
@@ -70,3 +71,8 @@ oder extern konfiguriert wuerde.
 - Die CI ist der Testlauf des Bau-Servers (dort gibt es weder Lua noch PHP noch das Playdate-SDK). Der `pdc`-Build bleibt ein lokaler Schritt (Constitution V Gate 2).
 - Das separate FTPS-Deployment provisioniert die Datenbank nicht automatisch; gegebenenfalls muessen Migrationen vorab manuell eingespielt werden (siehe `backend/TESTING.md`).
 
+## Spec 016 — `pdc`-Build in der CI
+
+- Neuer Auslieferungsweg: Jeder Push und jeder PR aus dem Repo erzeugt ein sideload-faehiges ZIP (`HansDither-<sha7>.pdx.zip`, 30 Tage). Tags `v*` haengen es an ein GitHub Release. Der Nutzer braucht fuer Geraetetests kein lokales SDK mehr.
+- Externe Abhaengigkeit der CI: `download.panic.com` (offizielles Linux-SDK, Version 3.1.2, SHA-256 geprueft). Das SDK liegt nur im temporaeren Verzeichnis des Runners; kein Cache, kein Artefakt, kein Commit (SDK-Lizenz, ADR-061).
+- Die Aussage aus Spec 012 „der `pdc`-Build bleibt ein lokaler Schritt“ gilt nur noch fuer Agenten/Rechner ohne SDK: Gate 2 laeuft jetzt zusaetzlich automatisch. Die `buildNumber`-Erhoehung bleibt Pflicht der Code-Aenderung (Constitution V), die CI aendert `Source/` nicht.

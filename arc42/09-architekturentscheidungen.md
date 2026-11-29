@@ -343,3 +343,10 @@
 - Entscheidung: Commit-Reihenfolge je Zelle: Dedup → sonst, wenn das bisherige Tile (> 2) im ganzen Bild nur an dieser Zelle vorkommt (Ebenen, Composite-Cache, Snapshots geloeschter Frames), neuer Inhalt unter seinem Index → sonst anhaengen. Gilt auch fuer das Rotation-Undo.
 - Begruendung: Sonst aendert jede Korrektur eines Einzel-Tiles dessen Nummer und verschiebt alle spaeteren.
 - Konsequenz: Pixel-Verschiebung legt weiter neue Tiles an (R-41). Details in [ADR-058](adr/ADR-058-Nummernerhalt-beim-Zoom-Commit.md).
+
+## 9.50 AD-061: `pdc`-Build in der CI, SDK je Lauf von Panic, kein Cache (Spec 016)
+
+- Status: umgesetzt (Spec 016)
+- Entscheidung: Eigener Workflow `.github/workflows/pdx-build.yml` mit drei Jobs: `build` (SDK 3.1.2 per `curl` + `sha256sum -c` nach `$RUNNER_TEMP`, `pdc Source "Hans Dither.pdx"`, ZIP, `upload-artifact` mit `archive: false`), `verify` (laedt das Artefakt wie ein Nutzer und prueft: kein ZIP im ZIP, nur `Hans Dither.pdx/`, keine SDK-Dateien), `release` (nur Tags `v*`, einziger Job mit `contents: write`, `gh release upload --clobber`). Kein `actions/cache`, keine Fremd-Action fuer das SDK, Actions per Commit-SHA gepinnt, PRs aus Forks bauen nicht.
+- Begruendung: SDK-Lizenz 1.0 erlaubt Installation und Nutzung zum Bau eigener Spiele, verbietet aber jede Weitergabe; im oeffentlichen Repo ist der Actions-Cache fuer jeden PR-Autor lesbar. `pd-rs/get-playdate-sdk` cached per Default und installiert eine nicht benoetigte ARM-Toolchain.
+- Konsequenz: T-B5 erledigt; je Lauf ca. 34 MB Download von Panic. SDK-Update = `SDK_VERSION` + `SDK_SHA256` aendern. Risiko R-016a (Kap. 11). Details in [ADR-061](adr/ADR-061-pdx-Build-in-der-CI.md).

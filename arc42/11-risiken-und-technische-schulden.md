@@ -124,7 +124,7 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 | T-B2 | Hash wird je Listenabruf aus den Dateien berechnet | Etwas I/O pro Abruf (≤ 12 × ≤ 300 KB) | Bei Bedarf in einer DB-Spalte cachen (Migration) | **Akzeptiert** |
 | T-B3 | Kein Loeschen von Server-Projekten vom Geraet; 12er-Limit gilt auch fuer Importe | Nutzer muss alte Projekte per Hand (SSH) entfernen | Spaeteres Vorhaben (Web-Loeschen) | **Offen** |
 | T-B4 | Deployment per GitHub Actions | Produktion benoetigt Zugangsdaten und Freigabe | Separater Workflow nach Merge auf `main`; Environment-Secrets und erforderliche Freigabe durch den Nutzer. Einrichtung siehe `backend/TESTING.md` | **Implementiert; Einrichtung und erster Lauf offen** |
-| T-B5 | `pdc`-Build nicht in der CI | Syntaxfehler, die nur `pdc` meldet, bleiben bis zum lokalen Build unentdeckt | Standard-Lua-Syntax (Constitution V) + Lua 5.4 in der CI faengt das Meiste ab | **Akzeptiert** |
+| T-B5 | `pdc`-Build nicht in der CI | Syntaxfehler, die nur `pdc` meldet, bleiben bis zum lokalen Build unentdeckt | Standard-Lua-Syntax (Constitution V) + Lua 5.4 in der CI faengt das Meiste ab; seit Spec 016 `pdc` je Push/PR in `pdx-build.yml` (AD-061) | **Erledigt (Spec 016)** |
 
 ## 11.10 Spec 013 — Tilemap-Ansicht und Tile-Nummern
 
@@ -134,3 +134,10 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 | R-41 | Pixel-Verschiebung (B + Pfeil im Zoom) legt neue Tiles am Ende an | verschobene Tiles bekommen neue Nummern | Bewusst (Inhalt wandert zwischen Zellen); Nummern danach in der Tilemap-Ansicht zurueckschiebbar | **Akzeptiert** |
 | R-42 | Kein Gerätetest auf dem Bau-Server (Gridview-Zeichnung, Lesbarkeit der Nummern, Performance) | Darstellungsdetails erst beim Nutzer sichtbar | Nur bereits genutzte SDK-APIs; Checkliste `specs/013-…/quickstart.md` | **Offen (Nutzer)** |
 | T-13 | Pause-Bild zeigt nur noch 30 statt 120 Tiles | weniger Ueberblick in der Pause | Tilemap-Ansicht zeigt alle; bei Bedarf kleinere Schrift als Asset | **Akzeptiert** |
+
+## 11.13 Spec 016 — `pdc`-Build in der CI
+
+| ID | Risiko / Schuld | Auswirkung | Gegenmassnahme | Status |
+|---|---|---|---|---|
+| R-016a | Panic aendert SDK-Lizenz, Download-URL oder entfernt die gepinnte Version | CI-Build scheitert oder waere lizenzrechtlich neu zu bewerten | Gepinnte Version + Pruefsumme schlagen sichtbar fehl statt still etwas anderes zu bauen; Lizenz bei jedem SDK-Update erneut lesen (ADR-061); lokaler Build bleibt moeglich | **Beobachten** |
+| R-016b | Artefakte sind nur 30 Tage verfuegbar und nur fuer angemeldete GitHub-Nutzer ladbar | Alte Builds weg | Fuer dauerhafte Staende Tag `v*` → Release | **Akzeptiert** |

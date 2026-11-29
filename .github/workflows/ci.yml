@@ -9,9 +9,8 @@
 #   3. Web: Syntax-Check der Browser-Skripte (node --check) + Tests des
 #      Dithering-Kerns (backend/tests/dither_test.js).
 #
-# Gate 2 der Constitution (pdc-Build) laeuft NICHT in der CI: das Playdate-SDK
-# ist nicht frei auf Runnern installierbar. Der Build bleibt ein lokaler
-# Schritt beim Nutzer (siehe arc42 Kap. 7/11). Das Backend-Deployment liegt
+# Gate 2 der Constitution (pdc-Build) laeuft im separaten Workflow
+# pdx-build.yml (Spec 016, ADR-061), nicht hier. Das Backend-Deployment liegt
 # in einem separaten Workflow mit Freigabe des production-Environments.
 name: CI
 
