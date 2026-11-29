@@ -5,7 +5,7 @@ komplette Tastenbelegung (inkl. der tastenlosen **Schüttelgeste**) und die
 Einträge im Playdate-Systemmenü („Kontextmenü", erreichbar über die
 ⊞-Menütaste).
 
-Stand: `Source/pdxinfo` buildNumber 44 · bis Spec 013 (Tilemap-Ansicht, Tile-Nummern) enthalten.
+Stand: `Source/pdxinfo` buildNumber 45 · bis Spec 014 (Geräte-ID, Sync-Code, Sync im Hintergrund) enthalten.
 
 ---
 
@@ -162,7 +162,39 @@ Bildausschnitt; unten links steht sein Name.
 
 **Was man tun kann:** Bild auswählen und öffnen, neues Bild anlegen, Bild
 kopieren, Bild löschen, ein Bild per Kurbel **vorwärts** zum Backend hochladen,
-per Kurbel **rückwärts** Bilder vom Backend herunterladen (Spec 012).
+per Kurbel **rückwärts** Bilder vom Backend herunterladen (Spec 012), ein
+Server-Projekt per **A** laden und jederzeit den **Sync-Code** (QR, ID, PIN)
+aufrufen (Spec 014).
+
+### Verknüpfung und Sync im Hintergrund (Spec 014)
+
+- **Statuszeile unten rechts**: `ID pd-…` (die vollständige Geräte-ID, so auf
+  hans-dither.de eintippbar), sobald das Gerät verknüpft ist (mindestens ein
+  erfolgreicher Upload oder Download); vorher `not linked yet`. Kurze Hinweise
+  (z. B. `Uploaded: …`, `Network error - try again later`) ersetzen sie für
+  ein paar Sekunden.
+- **Hintergrund**: Upload und Download sperren nichts — weiter navigieren, ein
+  Bild öffnen und malen geht sofort. Über der Statuszeile läuft dann eine
+  Zeile mit Spinner, z. B. `/ uploading hero (+1)` (`+1` = ein weiterer Vorgang
+  wartet). Vorgänge laufen nacheinander und auch im Editor weiter.
+- **Abgleich**: Verknüpft lädt die App die Server-Liste beim Start, beim
+  Betreten des Auswahlscreens (höchstens alle 60 s) und nach jedem Upload/
+  Download. Offline passiert still nichts.
+- **Server-Projekte** (nur auf dem Server, nicht lokal) stehen hinter den
+  eigenen Bildern, vor „+ New Image“: grau gerasterter Kreis mit Pfeil,
+  Namenszeile `… (on server, A: download)`. **A** lädt sie im Hintergrund.
+- **Plaketten** an lokalen Bildern (unten rechts am Kreis, plus Text in der
+  Namenszeile):
+
+| Plakette | Text | Bedeutung |
+|---|---|---|
+| weiß, Pfeil hoch | `(not uploaded)` | noch nie hochgeladen |
+| schwarz, Pfeil hoch | `(changed)` | seit dem letzten Sync lokal gespeichert |
+| weiß, Pfeil runter | `(newer on server)` | Server-Stand neuer (Kurbel rückwärts bietet ihn an) |
+| keine | — | synchron bzw. nicht verknüpft |
+
+Ein Download ersetzt nie das gerade im Editor offene Bild (dann entsteht eine
+Kopie).
 
 ### Steuerung
 
@@ -172,6 +204,7 @@ per Kurbel **rückwärts** Bilder vom Backend herunterladen (Spec 012).
 | **D-Pad links/rechts** | Auswahl eine Spalte nach links/rechts (kein Zeilenumbruch) |
 | **A** auf einem Bild | Editor mit diesem Bild öffnen |
 | **A** auf „+ New Image" | Bildschirmtastatur für den Namen öffnen |
+| **A** auf grauem Server-Projekt | Download im Hintergrund (Spec 014) |
 | **B** | schließt einen offenen Dialog / bricht die Namenseingabe ab; sonst wirkungslos (kein Rücksprung zum Titel) |
 | **Kurbel vorwärts (im Uhrzeigersinn), kumuliert 720°** (bei selektiertem Bild) | **Upload** dieses Bildes zum Backend |
 | **Kurbel rückwärts (gegen den Uhrzeigersinn), kumuliert 720°** (bei jedem Eintrag, auch „+ New Image") | **Download**: Liste der Server-Bilder, die lokal fehlen oder neuer sind |
@@ -196,8 +229,13 @@ den Editor. **B** bricht ab.
 | **A** | Bild endgültig löschen |
 | **B** | abbrechen |
 
-### Sync-Ergebnisscreen (nach erfolgreichem Upload)
-Vollbild-QR-Code + PIN zur Ansicht im Web. **B** schließt ihn.
+### Sync-Code-Screen
+Vollbild mit QR-Code (`https://www.hans-dither.de/?uid=…`), `PIN`, `ID: pd-…`
+und „Scan or open hans-dither.de“. Aufruf jederzeit über das Systemmenü
+**„sync code“**; automatisch nur einmal, wenn ein Upload das Gerät **erstmals**
+verknüpft („Uploaded! PIN: …“). Nicht verknüpft: Hinweis „Not linked yet“ ohne
+QR/PIN. **B** schließt; A, D-Pad und Kurbel tun dort nichts. Die PIN wird
+nirgends geloggt.
 
 ### Download-Liste (nach Kurbel rückwärts, Spec 012)
 Vollbild-Liste „Download from www.hans-dither.de“. Markierung rechts:
@@ -212,8 +250,11 @@ unverändert). Ist nichts Neues da, erscheint nur kurz „Everything up to date�
 | **A** | markiertes Bild herunterladen |
 | **B** | Liste schließen, nichts ändern |
 
-Danach zeigt ein Ergebnis-Screen `Downloaded: <name>`; **B** schließt ihn, das
-Raster lädt neu und selektiert das geladene Bild. Eigene Fotos kommen über
+Die Liste öffnet sich, sobald sie im Hintergrund geladen ist (ist man inzwischen
+woanders, erscheint stattdessen `N new on server - crank back`). Nach **A**
+schließt sie sofort, der Download läuft im Hintergrund; danach Hinweis
+`Downloaded: <name>` (bzw. `Downloaded as copy: …`), das Raster lädt neu und
+selektiert das geladene Bild. Eigene Fotos kommen über
 die Web-Seite „Bild importieren“ (www.hans-dither.de, nach dem Anmelden) auf
 den Server.
 
@@ -221,11 +262,11 @@ den Server.
 
 | Eintrag | Wirkung |
 |---|---|
-| **new image** | wie „A" auf „+ New Image" – Namenstastatur |
+| **sync code** | Sync-Code-Screen (QR, ID, PIN) bzw. „Not linked yet“ (Spec 014; ersetzt „new image“ – neues Bild über „+ New Image“) |
 | **copy image** | dupliziert das selektierte Bild, selektiert die Kopie |
 | **delete image** | öffnet die Lösch-Bestätigung für das selektierte Bild |
 
-`copy`/`delete` wirken nur, wenn ein Bild (kein „+ New Image") selektiert ist.
+`copy`/`delete` wirken nur, wenn ein lokales Bild (kein „+ New Image“, kein graues Server-Projekt) selektiert ist.
 
 ---
 

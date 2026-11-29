@@ -85,7 +85,7 @@ die Web-/API-Anwendung.
 | RoomOperation | Gemeinsame Coroutine-Orchestrierung fuer room-lokale Langlaeufer; reicht Phasen-Yields ans Overlay und das Coroutine-Ergebnis an onComplete durch. |
 | Bauchbinde | Wiederverwendbare UI-Komponente fuer Hinweisbaender (Frame-Anzeige "Frame n/m", Fehlerstatus). **Seit Spec 010 8. Runde (AD-049):** `draw(lines, side, vAnchor, w, h)` nimmt mehrere Zeilen + einen vertikalen Anker ("top"/"bottom"); `drawBottom(text, side, w, h)` bleibt signaturgleicher Einzeiler-Wrapper (`SelectionRoom` unveraendert). Der `EditorRoom` zieht damit Frame/Ebenen-Label, „Tile N picked"-Toast und Statuszeile in EINE cursorabgewandte Leiste (`overlayAnchor(cursor.y, GRID_ROWS)`); der Tile-Picker-Filmstreifen liegt in derselben Zone statt bildschirmmittig (FR-028 / SC-008). |
 | PencilCursor | Cursor-Overlay fuer alle Editierstufen. |
-| SyncService | Backend-Sync (Spec 004): Pairing/Login/Upload als RoomOperation-Kette, QR-Ergebnisscreen. **Seit Spec 012:** Download-Kette (`startDownload` -> Liste -> `downloadSelected` -> `installDownloadedProject`), `classifyRemote`/`resolveTarget`/`hasUnsyncedChanges` (Konfliktregel, ADR-054), Sync-Record in `sync/state.images`, Gesten-Anzeige (`gestureFromDegrees`/`drawGesture`, ADR-050), modale Liste/Ergebnis-Screen mit `handleButton`/`isModal`/`consumeLibraryChange`. |
+| SyncService | Backend-Sync (Spec 004): Pairing/Login/Upload als RoomOperation-Kette, QR-Ergebnisscreen. **Seit Spec 012:** Download-Kette (`startDownload` -> Liste -> `downloadSelected` -> `installDownloadedProject`), `classifyRemote`/`resolveTarget`/`hasUnsyncedChanges` (Konfliktregel, ADR-054), Sync-Record in `sync/state.images`, Gesten-Anzeige (`gestureFromDegrees`/`drawGesture`, ADR-050), modale Liste/Ergebnis-Screen mit `handleButton`/`isModal`/`consumeLibraryChange`. **Seit Spec 014:** Hintergrund-Job-Queue (stilles Overlay statt `loadingBar`, `tick` auch aus `main.lua`), `refreshRemote`/`getRemoteOnlyProjects`/`localSyncStatus`/`downloadRemoteProject`, `getStatusText` (ID), `openSyncCode` (Code-Screen `upload`/`code`/`unlinked`), Hinweise statt Ergebnis-Screens, Hooks `isSelectionActive`/`isImageOpen` (ADR-059/060). |
 | tests/headless_tests.lua | SDK-freie Regressionstests (normaler Lua-Interpreter, strikte Playdate-Mocks); fangen insbesondere die Fehlerklasse "nicht existierende SDK-API" vor dem Simulator-Lauf ab. Laeuft seit Spec 012 in der CI (ADR-055). |
 | Tools/Importer | **Abgeloest (Spec 012, ADR-052):** nur noch README mit Verweis auf die Import-Seite des Backends; das Pulp-Tool (8x8, Schwellwert) ist entfernt. |
 
@@ -282,6 +282,13 @@ Interne Logik:
 - `downloadSelected()`: `GET /sync/sheet/{id}` + `/sync/frames/{id}` (bei 401 genau ein Re-Login) -> Plausibilitaet (PDI-Magic, `frames`-Tabelle) -> `installDownloadedProject`: Staging `saves/_incoming` schreiben, mit `ImageStoreCodec.newLoadOperation` pruefen, Staging loeschen, Ziel ueber `resolveTarget` (ersetzen oder `-copy[-n]`), Dateien schreiben, Vorschau, `updateIndexAfterSave` (zuletzt), Sync-Record.
 - `SelectionRoom` haelt den vorzeichenbehafteten Akkumulator (`handleCrank`), zeichnet die Gesten-Anzeige und leitet A/B/Hoch/Runter bei `SyncService:isModal()` weiter; nach dem Schliessen des Ergebnis-Screens `applyLibraryChange(id)`.
 
+
+### 5.2.9 Whitebox SyncService-Hintergrund und Auswahlscreen (Spec 014)
+
+- `SyncService` haelt `operation` (laufender Job) und `jobQueue`; `runOperation(label, phase, factory, onDone, key)` startet sofort oder reiht ein, `tick` startet Folgejobs. Kein Warte-Overlay; `getJobStatusText` liefert die Fortschrittszeile.
+- `refreshRemote(force)` laedt die Server-Liste (`remoteList`, nur Speicher); `stateVersion` zaehlt Listen- und Sync-Record-Aenderungen.
+- `SelectionRoom` baut Eintraege aus lokalem Index (`syncStatus`) + `getRemoteOnlyProjects()` (`kind = "remote"`) + „+ New Image“, zeichnet Plaketten/Server-Zellen, baut bei neuer `stateVersion` mit erhaltener Selektion neu auf, ruft `refreshRemote(false)` in `entered()`; Menue `sync code`/`copy image`/`delete image`.
+- `main.lua` tickt `SyncService` ausserhalb des Auswahlscreens und setzt `isSelectionActive`/`isImageOpen`.
 ## 5.3 Ebene 3 (fokussiert)
 
 ### 5.3.1 Zoom-Commit-Substruktur

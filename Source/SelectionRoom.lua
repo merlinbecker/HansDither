@@ -1,7 +1,10 @@
 -- SelectionRoom.lua — Auswahlscreen (Hub der App, Spec 002).
 --
 -- 3×3-Kreisraster aller gespeicherten Bilder + "Neu"-Eintrag; A öffnet den
--- Editor, das Systemmenü bietet new/copy/delete. SDK-Bausteine hier:
+-- Editor, das Systemmenü bietet sync code/copy/delete (Spec 014). Ist das
+-- Geraet verknuepft, erscheinen Server-Projekte ohne lokale Kopie
+-- ausgegraut mit Download-Symbol (A laedt sie im Hintergrund), lokale
+-- Bilder tragen eine Sync-Kennzeichnung. SDK-Bausteine hier:
 --  * playdate.ui.gridview  — Raster-Layout, Selektion und Scrolling
 --  * playdate.keyboard     — Bildschirmtastatur für die Namenseingabe
 --  * playdate.getSystemMenu() — die drei freien Slots im System-Menü
@@ -35,6 +38,7 @@ local confirmingDelete = nil -- nil oder {id, name} für Bestätigungsdialog
 local pendingAction = nil     -- Keyboard-Flow-Zustand
 local pendingCommitName = nil -- bestätigter Name; verarbeitet erst, wenn das Keyboard ganz zu ist
 local needsRedraw = true
+local seenSyncVersion = nil   -- Spec 014: SyncService:getStateVersion() beim letzten Aufbau
 
 -- Crank-Sync-Geste (Spec 004, FR-002; Spec 012 FR-001): vorzeichenbehaftet
 -- kumulierte Rotation. +720° (Uhrzeigersinn) bei selektiertem Bild löst
@@ -92,7 +96,11 @@ function SelectionRoom:entered()
     crankAccumDegrees = 0
     playdate.keyboard.keyboardWillHideCallback = nil
     SelectionRoom:setSelectedIndex(1)
-    
+
+    -- Spec 014 FR-013: Hintergrund-Abgleich beim Start (erstes Betreten) und
+    -- bei jedem Betreten (gedrosselt). Blockiert nichts.
+    SyncService:refreshRemote(false)
+
     needsRedraw = true
     print("Entered SelectionRoom")
 end
@@ -110,9 +118,22 @@ function SelectionRoom:reloadEntries()
             id = img.id,
             name = img.name,
             frameCount = img.frameCount,
-            lastEdited = img.lastEdited
+            lastEdited = img.lastEdited,
+            -- Spec 014 FR-015: nil | synced | localOnly | changed | serverNewer
+            syncStatus = SyncService:localSyncStatus(img.id, img.lastEdited)
         })
     end
+
+    -- Spec 014 FR-014: Server-Projekte ohne lokales Gegenstueck (ausgegraut)
+    for _, project in ipairs(SyncService:getRemoteOnlyProjects()) do
+        table.insert(entries, {
+            kind = "remote",
+            id = project.id,
+            name = project.name,
+            remote = project.remote
+        })
+    end
+    seenSyncVersion = SyncService:getStateVersion()
     
     -- Füge Neu-Eintrag hinzu
     table.insert(entries, {
@@ -148,9 +169,10 @@ function SelectionRoom:buildSystemMenu()
     -- Drei Menüeinträge
     local menu = playdate.getSystemMenu()
     
-    -- "new image" Menüpunkt
-    menu:addMenuItem("new image", function()
-        SelectionRoom:handleNewImage()
+    -- Spec 014 FR-004: "sync code" ersetzt "new image" (SDK: max. 3 Eintraege;
+    -- "new image" war gleichwertig zu A auf "+ New Image")
+    menu:addMenuItem("sync code", function()
+        SelectionRoom:handleSyncCode()
     end)
     
     -- "copy image" Menüpunkt (nur wirksam bei Bildauswahl)
@@ -195,6 +217,9 @@ function SelectionRoom:drawCell(section, row, column, selected, x, y, width, hei
     -- Zeichne Thumbnail oder Platzhalter
     if entry.kind == "image" then
         SelectionRoom:drawImageThumbnail(entry, circleX, circleY, selected)
+        SelectionRoom:drawSyncBadge(entry.syncStatus, centerX + radius - 8, centerY + radius - 8)
+    elseif entry.kind == "remote" then
+        SelectionRoom:drawRemoteCell(centerX, centerY, radius)
     else
         -- Neu-Eintrag: leerer Kreis mit +
         gfx.setColor(gfx.kColorBlack)
@@ -207,6 +232,59 @@ function SelectionRoom:drawCell(section, row, column, selected, x, y, width, hei
         gfx.drawCircleAtPoint(centerX, centerY, radius + 3)
         gfx.drawCircleAtPoint(centerX, centerY, radius + 4)
     end
+end
+
+-- Spec 014 FR-014: Server-Projekt ohne lokale Kopie — ausgegrauter Kreis
+-- (SDK: setDitherPattern auf die Fuellfarbe) mit Download-Pfeil in der Mitte.
+function SelectionRoom:drawRemoteCell(centerX, centerY, radius)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.setDitherPattern(0.75, gfx.image.kDitherTypeBayer8x8)
+    gfx.fillCircleAtPoint(centerX, centerY, radius - 1)
+    gfx.setColor(gfx.kColorWhite)
+    gfx.fillCircleAtPoint(centerX, centerY, 14)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawCircleAtPoint(centerX, centerY, 14)
+    gfx.fillRect(centerX - 2, centerY - 9, 4, 10)
+    gfx.fillTriangle(centerX, centerY + 9, centerX - 7, centerY + 1, centerX + 7, centerY + 1)
+end
+
+-- Spec 014 FR-015: kleine Plakette unten rechts am Kreis.
+--   localOnly   weiss, Pfeil hoch   (noch nicht hochgeladen)
+--   changed     schwarz, Pfeil hoch (lokal geaendert seit dem letzten Sync)
+--   serverNewer weiss, Pfeil runter (Server-Stand ist neuer)
+--   synced/nil  keine Plakette
+function SelectionRoom:drawSyncBadge(status, bx, by)
+    if status ~= "localOnly" and status ~= "changed" and status ~= "serverNewer" then
+        return
+    end
+    local filled = (status == "changed")
+    gfx.setColor(filled and gfx.kColorBlack or gfx.kColorWhite)
+    gfx.fillCircleAtPoint(bx, by, 8)
+    gfx.setColor(gfx.kColorBlack)
+    gfx.drawCircleAtPoint(bx, by, 8)
+    gfx.setColor(filled and gfx.kColorWhite or gfx.kColorBlack)
+    if status == "serverNewer" then
+        gfx.fillTriangle(bx, by + 5, bx - 5, by - 3, bx + 5, by - 3)
+    else
+        gfx.fillTriangle(bx, by - 5, bx - 5, by + 3, bx + 5, by + 3)
+    end
+    gfx.setColor(gfx.kColorBlack)
+end
+
+-- Spec 014: Text-Zusatz der Namenszeile (ASCII, Englisch)
+local SYNC_LABELS = {
+    localOnly = " (not uploaded)",
+    changed = " (changed)",
+    serverNewer = " (newer on server)",
+}
+function SelectionRoom.entryLabel(entry)
+    if not entry then return "" end
+    if entry.kind == "new" then return "+ New Image" end
+    local name = entry.name or entry.id
+    if entry.kind == "remote" then
+        return name .. " (on server, A: download)"
+    end
+    return name .. (SYNC_LABELS[entry.syncStatus] or "")
 end
 
 -- Zeichnet das Thumbnail für ein Bild. Der SELEKTIERTE Eintrag bekommt den
@@ -369,8 +447,7 @@ function SelectionRoom:handleCrank()
         and not confirmingDelete
         and not pendingAction
         and not playdate.keyboard.isVisible()
-        and not SyncService:isBusy()
-        and not SyncService:isModal()
+        and not SyncService:isModal()   -- Spec 014: laufende Jobs sperren nicht mehr
 
     if not canAccumulate then
         crankAccumDegrees = 0
@@ -402,6 +479,11 @@ function SelectionRoom:handleCrank()
         SyncService:startDownload()
         needsRedraw = true
     end
+end
+
+-- Für Tests: aktuelle Eintraege (Bilder, Server-Projekte, Neu-Eintrag)
+function SelectionRoom:getEntries()
+    return entries
 end
 
 -- Für Tests/Anzeige: aktueller Gesten-Akkumulator in Grad
@@ -436,11 +518,19 @@ function SelectionRoom:update()
 
     -- Spec 012: frisch heruntergeladenes Bild erst nach dem Schließen des
     -- Ergebnis-Screens übernehmen (dann ist das Raster wieder sichtbar)
-    if not SyncService:isModal() and not SyncService:isBusy() then
+    if not SyncService:isModal() then
         local changedId = SyncService:consumeLibraryChange()
         if changedId then
             SelectionRoom:applyLibraryChange(changedId)
         end
+    end
+
+    -- Spec 014: Hintergrund-Abgleich/Sync hat Kennzeichnung oder Server-
+    -- Eintraege geaendert -> Raster neu aufbauen, Selektion beibehalten.
+    -- Nicht mitten in Dialog/Tastatur (dann beim naechsten freien Frame).
+    if SyncService:getStateVersion() ~= seenSyncVersion
+        and not confirmingDelete and not pendingAction and not playdate.keyboard.isVisible() then
+        SelectionRoom:rebuildKeepingSelection()
     end
 
     -- Aufgeschobener Keyboard-Commit: erst ausführen, wenn das Keyboard
@@ -493,8 +583,7 @@ function SelectionRoom:update()
         if pendingAction ~= "keyboard" then
             local entry = entries[selectedIndex]
             if entry then
-                local label = (entry.kind == "new") and "+ New Image" or (entry.name or entry.id)
-                bauchbinde:drawBottom(label, "left", 400, 240)
+                bauchbinde:drawBottom(SelectionRoom.entryLabel(entry), "left", 400, 240)
             end
         end
 
@@ -512,7 +601,7 @@ function SelectionRoom:update()
         -- Bildschirm ab, eine Statuszeile darunter wäre ohnehin unsichtbar
         -- bzw. würde bei einer nicht-opaken Overlay-Ecke durchscheinen.
         local _, crankBubbleY = playdate.ui.crankIndicator:getBounds()
-        if not SyncService:isBusy() and not SyncService:isModal() then
+        if not SyncService:isModal() then
             SelectionRoom:drawSyncStatus(crankBubbleY - 32)
         end
 
@@ -528,11 +617,11 @@ function SelectionRoom:update()
         end
 
         -- Spec 012 G-02: Gesten-Anzeige (Ring, Pfeil, UPLOAD/DOWNLOAD)
-        if gesture and not SyncService:isBusy() and not SyncService:isModal() then
+        if gesture and not SyncService:isModal() then
             SyncService:drawGesture(gesture)
         end
 
-        -- Sync-Overlay (loadingBar, QR-Ergebnis, Download-Liste/-Ergebnis)
+        -- Sync-Modals (Code-Screen, Download-Liste); kein Warte-Overlay mehr
         SyncService:draw()
 
         needsRedraw = false
@@ -540,12 +629,57 @@ function SelectionRoom:update()
 end
 
 -- Statuszeile unten rechts (siehe Aufrufstelle oben): Verknüpfungsstatus
--- (FR-012) + kurzzeitige Meldungen
+-- (Spec 004 FR-012; Spec 014 FR-001: "ID <UID>" bzw. "not linked yet") +
+-- kurzzeitige Meldungen. Darueber, nur waehrend eines Hintergrund-Jobs, die
+-- dezente Fortschrittszeile (Spec 014 FR-012).
 function SelectionRoom:drawSyncStatus(y)
     local msg = SyncService:getTransientStatusMessage()
     local text = msg or SyncService:getStatusText()
     gfx.setColor(gfx.kColorBlack)
     gfx.drawTextAligned(text, 396, y, kTextAlignment.right)
+    local job = SyncService:getJobStatusText()
+    if job then
+        gfx.drawTextAligned(job, 396, y - 16, kTextAlignment.right)
+    end
+end
+
+-- Spec 014: Raster neu aufbauen und den bisher selektierten Eintrag
+-- (gleiche Art + ID) wieder selektieren
+function SelectionRoom:rebuildKeepingSelection()
+    local previous = entries[selectedIndex]
+    local keptCrank = crankAccumDegrees
+    SelectionRoom:reloadEntries()
+    SelectionRoom:buildGridview()
+    local target = math.min(selectedIndex, #entries)
+    local found = false
+    if previous then
+        for i, e in ipairs(entries) do
+            local sameKind = (e.kind == previous.kind)
+                or (previous.kind == "remote" and e.kind == "image")  -- gerade heruntergeladen
+            if sameKind and e.id == previous.id then
+                target = i
+                found = true
+                break
+            end
+        end
+    end
+    selectedIndex = 0  -- erzwingt Neusetzen der Gridview-Selektion
+    SelectionRoom:setSelectedIndex(math.max(1, target))
+    if found then
+        crankAccumDegrees = keptCrank  -- laufende Kurbel-Geste nicht abbrechen
+    end
+    needsRedraw = true
+end
+
+-- Spec 014 FR-005..FR-007: Systemmenue "sync code"
+function SelectionRoom:handleSyncCode()
+    if confirmingDelete or pendingAction or playdate.keyboard.isVisible() or SyncService:isModal() then
+        return
+    end
+    if SyncService:openSyncCode() then
+        crankAccumDegrees = 0
+        needsRedraw = true
+    end
 end
 
 -- Eingabehandler
@@ -575,12 +709,13 @@ end
 -- Blockiert Navigation/Auswahl, solange der Sync-Prompt (QR+PIN) sichtbar
 -- ist oder eine Sync-Coroutine läuft — modal wie confirmingDelete/pendingAction.
 function SelectionRoom:syncModalActive()
-    return SyncService:isModal() or SyncService:isBusy()
+    -- Spec 014: nur noch echte Modals; Upload/Download laufen im Hintergrund
+    return SyncService:isModal()
 end
 
 -- Behandelt A-Taste
 function SelectionRoom:handleAButton()
-    if SyncService:isModal() and not SyncService:isBusy() then
+    if SyncService:isModal() then
         SyncService:handleButton("A")
         needsRedraw = true
         return
@@ -604,6 +739,10 @@ function SelectionRoom:handleAButton()
     if entry.kind == "new" then
         -- Neu-Eintrag: Keyboard öffnen
         SelectionRoom:openKeyboard()
+    elseif entry.kind == "remote" then
+        -- Spec 014 FR-014: Server-Projekt im Hintergrund herunterladen
+        SyncService:downloadRemoteProject(entry)
+        needsRedraw = true
     else
         -- Bild auswählen: Editor öffnen (Stub bis Spec 003)
         SelectionRoom:openEditor(entry.id)
@@ -612,7 +751,7 @@ end
 
 -- Behandelt B-Taste
 function SelectionRoom:handleBButton()
-    if SyncService:isModal() and not SyncService:isBusy() then
+    if SyncService:isModal() then
         SyncService:handleButton("B")
         needsRedraw = true
         return
@@ -639,7 +778,7 @@ end
 
 -- Navigation: Hoch
 function SelectionRoom:handleUpButton()
-    if SyncService:isPickerOpen() and not SyncService:isBusy() then
+    if SyncService:isPickerOpen() then
         SyncService:handleButton("up")
         needsRedraw = true
         return
@@ -656,7 +795,7 @@ end
 
 -- Navigation: Runter
 function SelectionRoom:handleDownButton()
-    if SyncService:isPickerOpen() and not SyncService:isBusy() then
+    if SyncService:isPickerOpen() then
         SyncService:handleButton("down")
         needsRedraw = true
         return

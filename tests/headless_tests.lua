@@ -656,6 +656,10 @@ dofile("Source/Bauchbinde.lua")     -- Namenszeile des SelectionRoom
 dofile("Source/RoomOperation.lua")  -- Coroutine-Antrieb für SyncService (Spec 004)
 dofile("Source/loadingBar.lua")     -- Fortschritts-Overlay für SyncService (Spec 004)
 dofile("Source/SyncService.lua")
+-- Spec 014: Hintergrund-Abgleich (startet beim Betreten des Auswahlscreens
+-- eigene HTTP-Jobs) fuer alle Alt-Tests aus; die Spec-014-Tests schalten ihn
+-- gezielt ein.
+SyncService.AUTO_REFRESH = false
 -- Spec 006 US6: SelectionRoom laedt bei jeder Selektion (auch der ERSTEN, aus
 -- entered()->setSelectedIndex(1)) per ImageStoreCodec.newLoadOperation() die
 -- vollen Bilddaten nach — muss daher VOR SelectionRoom.lua verfuegbar sein
@@ -913,7 +917,8 @@ SyncService:tick()  -- Login fertig -> Upload-POST, Yield
 simulateHttpResponse(201, json.encode({ status = "success", image_id = "srv-uuid-1b" }))
 SyncService:tick()
 check(#mockConnections == connectionsBeforeUpload + 2, "Genau 2 Requests (Login + Upload), kein zusaetzlicher /pair-Aufruf")
-check(SyncService:isShowingQrOverlay(), "Ergebnis-Overlay erscheint auch beim wiederholten Upload")
+check(not SyncService:isShowingQrOverlay() and SyncService:getTransientStatusMessage() == "Uploaded: bild1",
+    "Spec 014: wiederholter Upload (schon verknuepft) zeigt nur den Hinweis 'Uploaded: bild1', kein Vollbild")
 
 section("SyncService: Login 400 (PIN passt nicht, Altlast) heilt sich ueber autonomes Re-Pair selbst")
 SyncService:dismissQrOverlay()
@@ -931,7 +936,8 @@ simulateHttpResponse(200, json.encode({
 SyncService:tick()  -- Login fertig -> Upload-POST, Yield
 simulateHttpResponse(201, json.encode({ status = "success", image_id = "srv-uuid-1c" }))
 SyncService:tick()
-check(SyncService:isShowingQrOverlay(), "Nach Self-Heal + erfolgreichem Upload zeigt SyncService das Ergebnis-Overlay")
+check(not SyncService:isShowingQrOverlay() and SyncService:getTransientStatusMessage() == "Uploaded: bild1",
+    "Nach Self-Heal + erfolgreichem Upload: Hinweis statt Vollbild (Geraet war schon verknuepft, Spec 014)")
 
 section("SyncService: Login 429 (gesperrt) versucht KEIN Re-Pair, zeigt sofort eine Fehlermeldung")
 SyncService:dismissQrOverlay()
@@ -960,6 +966,8 @@ check(conflictMsg ~= nil, "409 -> Statusmeldung gesetzt (Device-ID-Konflikt)")
 
 section("SelectionRoom: B-Taste schliesst das Ergebnis-Overlay")
 SyncService:dismissQrOverlay()
+-- Spec 014: Vollbild nur beim ERSTEN Verknuepfen -> paired zuruecksetzen
+SyncService:saveState({ uid = SyncService:getState().uid, pin = SyncService:getState().pin })
 SyncService:startSync("bild1")
 SyncService:tick()
 simulateHttpResponse(200, json.encode({
@@ -995,7 +1003,8 @@ SyncService:tick()  -- Login fertig -> Upload-POST (Versuch 2) bis Yield
 simulateHttpResponse(201, json.encode({ status = "success", image_id = "srv-uuid-2" }))
 SyncService:tick()  -- Upload (Versuch 2) erfolgreich
 check(not SyncService:isBusy(), "Nach erfolgreichem Retry ist die Operation beendet")
-check(SyncService:isShowingQrOverlay(), "Erfolgreicher Retry zeigt das Post-Upload-QR-Overlay")
+check(not SyncService:isShowingQrOverlay() and SyncService:getTransientStatusMessage() == "Uploaded: bild1",
+    "Erfolgreicher Retry: Hinweis 'Uploaded: bild1' (schon verknuepft, Spec 014: kein Vollbild)")
 
 section("SyncService: Netzwerkfehler beim Upload setzt pendingUpload")
 SyncService:dismissQrOverlay()
@@ -4092,6 +4101,7 @@ local function resetDownloadState(images, records)
     SyncService:saveState({ uid = "pd-test", pin = "1234", paired = true, crankUsed = true, images = records })
     while SyncService:isModal() do SyncService:handleButton("B") end
     SyncService:consumeLibraryChange()
+    SyncService:clearRemoteCache()   -- Spec 014: Server-Liste aus dem Vortest vergessen
 end
 
 -- Startet den Download und spielt Login + Liste durch
@@ -4132,7 +4142,8 @@ check(SyncService:isPickerOpen(), "Liste ist offen")
 check(not SyncService:isBusy(), "keine laufende Operation waehrend der Auswahl")
 runFilePhase("Playdate IMG" .. string.rep("\0", 40), framesJsonV11("sunset"))
 check(not SyncService:isBusy(), "Download-Kette beendet")
-check(SyncService:isShowingDownloadResult(), "Ergebnis-Screen sichtbar")
+check(not SyncService:isModal() and SyncService:getTransientStatusMessage() == "Downloaded: sunset",
+    "Spec 014: kein Ergebnis-Screen mehr, Hinweis 'Downloaded: sunset'")
 check(type(mockRawFiles["saves/sunset/sheet"]) == "string" and mockRawFiles["saves/sunset/sheet"]:sub(1, 12) == "Playdate IMG",
     "sheet roh unter saves/sunset/sheet (ohne Endung) geschrieben")
 check(datastoreFiles["saves/sunset/frames"] and datastoreFiles["saves/sunset/frames"].name == "sunset",
@@ -4144,7 +4155,7 @@ check(SyncService:getSyncRecords().sunset and SyncService:getSyncRecords().sunse
 check(mockRawFiles["saves/_incoming/sheet"] == nil and datastoreFiles["saves/_incoming/frames"] == nil,
     "Staging-Ordner wieder entfernt")
 SyncService:handleButton("B")
-check(not SyncService:isModal(), "B schliesst den Ergebnis-Screen")
+check(not SyncService:isModal(), "nichts Modales offen")
 check(SyncService:consumeLibraryChange() == "sunset", "SelectionRoom bekommt die neue Bild-ID")
 check(SyncService:consumeLibraryChange() == nil, "Bibliotheks-Aenderung wird nur einmal gemeldet")
 
@@ -4214,7 +4225,7 @@ section("Spec 012: ungueltige Daten hinterlassen nichts (FR-010)")
 resetDownloadState({}, {})
 runListPhase(listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000004", client = "bad", name = "bad", hash = "h-bad" } }))
 runFilePhase("GARBAGE-NOT-PDI", framesJsonV11("bad"))
-check(not SyncService:isShowingDownloadResult(), "kein Ergebnis-Screen")
+check(not SyncService:isModal(), "kein Ergebnis-Screen")
 check(SyncService:getTransientStatusMessage() == "Download failed: invalid data", "Meldung 'invalid data'")
 check(mockRawFiles["saves/bad/sheet"] == nil and SyncService:findLocalEntry("bad") == nil, "keine Datei, kein Index-Eintrag")
 
@@ -4290,10 +4301,7 @@ local reloaded = false
 local realReload = SelectionRoom.reloadEntries
 SelectionRoom.reloadEntries = function(self) reloaded = true; return realReload(self) end
 SelectionRoom:update()
-check(not reloaded, "solange der Ergebnis-Screen offen ist, kein Neuladen")
-SelectionRoom:handleBButton()
-SelectionRoom:update()
-check(reloaded and not SyncService:isModal(), "nach B: Ergebnis zu, Raster neu geladen")
+check(reloaded and not SyncService:isModal(), "Spec 014: ohne Ergebnis-Screen wird das Raster sofort neu geladen")
 SelectionRoom.reloadEntries = realReload
 
 -- Aufraeumen: Mocks zuruecksetzen
@@ -4606,6 +4614,355 @@ do
     check((400 / TitleRoom.DITHER_STEPS) % 1 == 0, "Streifen fuellen die 400 px Breite lueckenlos")
     rawset(playdate.graphics, "setDitherPattern", nil)
 end
+
+-- ══════════════════════════════════════════════════════════════════════════════
+--  Spec 014: Geraete-ID, Sync-Code, Hintergrund-Sync und Abgleich
+-- ══════════════════════════════════════════════════════════════════════════════
+
+-- Eigener Funktions-Scope (Limit lokaler Variablen im Haupt-Chunk, s. Spec 013)
+;(function()
+
+local TEST_UID = "pd-0123456789abcdef"
+local TEST_PIN = "4711"   -- wird NIE in eine Check-Meldung geschrieben (FR-010)
+
+-- drawTextAligned beobachtbar machen (Grafik-Mock faellt sonst auf No-op)
+local alignedTexts = {}
+rawset(playdate.graphics, "drawTextAligned", function(text, x, y, align)
+    table.insert(alignedTexts, tostring(text))
+end)
+local function drawnContains(fragment)
+    for _, t in ipairs(alignedTexts) do
+        if t:find(fragment, 1, true) then return true end
+    end
+    return false
+end
+
+-- Editor-Oeffnungen beobachten ('switchedTo' ist im Haupt-Chunk spaeter
+-- neu deklariert und daher hier nicht das von SelectionRoom genutzte)
+local openedInEditor = nil
+local realEditorSetImage = editorMock.setImage
+editorMock.setImage = function(self, id) openedInEditor = id; return realEditorSetImage(self, id) end
+
+local function linkedState(extra)
+    local st = { uid = TEST_UID, pin = TEST_PIN, paired = true, crankUsed = true }
+    for k, v in pairs(extra or {}) do st[k] = v end
+    SyncService:saveState(st)
+end
+local function closeAllModals()
+    while SyncService:isModal() do SyncService:handleButton("B") end
+end
+local function drainJobs()
+    -- haengende Jobs aus Vortests beenden (Antwort "keine Verbindung")
+    for _ = 1, 30 do
+        if not SyncService:isBusy() then return end
+        simulateHttpResponse(0, "")
+        SyncService:tick()
+    end
+end
+
+testIndex.images = { { id = "bild1", name = "bild1", frameCount = 1, lastEdited = 0 } }
+ImageStore.getIndex = function() return testIndex end
+ImageStore.isIdTaken = function(id)
+    for _, img in ipairs(testIndex.images) do if img.id == id then return true end end
+    return false
+end
+-- Restmeldung aus Vortests ablaufen lassen (Anzeigedauer startet beim Abholen)
+local function expireStatus()
+    SyncService:getTransientStatusMessage()
+    mockTimeMs = mockTimeMs + 10000
+    SyncService:getTransientStatusMessage()
+end
+drainJobs()
+closeAllModals()
+SyncService:clearRemoteCache()
+expireStatus()
+
+section("Spec 014: Statuszeile zeigt die UID nur bei Verknuepfung (FR-001)")
+SyncService:saveState({})
+check(SyncService:getStatusText() == "not linked yet", "ohne Zustand: 'not linked yet'")
+SyncService:saveState({ uid = TEST_UID, pin = TEST_PIN })
+check(SyncService:getStatusText() == "not linked yet", "lokale UID ohne erfolgreichen Login: weiterhin 'not linked yet'")
+linkedState()
+check(SyncService:getStatusText() == "ID " .. TEST_UID, "verknuepft: 'ID <UID>' mit vollstaendiger UID")
+alignedTexts = {}
+SelectionRoom:entered()
+SelectionRoom:update()
+check(drawnContains("ID " .. TEST_UID), "Auswahlscreen zeichnet die ID in der Statuszeile")
+SelectionRoom:handleRightButton()
+alignedTexts = {}
+SelectionRoom:update()
+check(drawnContains("ID " .. TEST_UID), "ID bleibt nach Navigation sichtbar")
+check(not drawnContains(TEST_PIN), "Statuszeile zeigt keine PIN")
+
+expireStatus()
+section("Spec 014: Systemmenue 'sync code' statt 'new image' (FR-004)")
+SelectionRoom:entered()
+check(mockMenuItemLabels[1] == "sync code" and mockMenuItemLabels[2] == "copy image"
+    and mockMenuItemLabels[3] == "delete image" and #mockMenuItemLabels == 3,
+    "Eintraege: sync code, copy image, delete image")
+local hasNewImage = false
+for _, l in ipairs(mockMenuItemLabels) do if l == "new image" then hasNewImage = true end end
+check(not hasNewImage, "'new image' entfaellt")
+
+section("Spec 014: 'sync code' bei Verknuepfung zeigt QR, PIN, ID (FR-005, FR-008)")
+linkedState()
+SelectionRoom:entered()
+SelectionRoom:setSelectedIndex(1)
+local connsBeforeCode = #mockConnections
+mockMenuItemCallbacks["sync code"]()
+check(SyncService:isShowingQrOverlay() and SyncService:getCodeScreenKind() == "code", "Code-Screen offen (Art 'code')")
+alignedTexts = {}
+SelectionRoom:update()
+check(drawnContains("Sync code - PIN: " .. TEST_PIN), "Ueberschrift mit PIN gezeichnet")
+check(drawnContains("ID: " .. TEST_UID), "UID als Text gezeichnet")
+check(drawnContains("Scan or open hans-dither.de") and drawnContains("(B) close"), "Web-Hinweis und '(B) close'")
+check(#mockConnections == connsBeforeCode, "kein Netzwerkzugriff")
+local st = SyncService:getState()
+check(st.uid == TEST_UID and st.pin == TEST_PIN, "UID/PIN unveraendert")
+openedInEditor = nil
+SelectionRoom:handleAButton()
+SelectionRoom:handleDownButton()
+check(SyncService:isShowingQrOverlay() and openedInEditor == nil, "A und D-Pad: wirkungslos, Screen bleibt offen")
+do
+    local starts = 0
+    local realStartSync = SyncService.startSync
+    SyncService.startSync = function() starts = starts + 1 end
+    crankChangeValue = 800; SelectionRoom:update(); crankChangeValue = 0
+    SyncService.startSync = realStartSync
+    check(starts == 0 and SelectionRoom:getCrankAccumDegrees() == 0, "Kurbel: keine Sync-Geste unter dem Screen")
+end
+SelectionRoom:handleBButton()
+check(not SyncService:isShowingQrOverlay(), "B schliesst den Code-Screen")
+mockMenuItemCallbacks["sync code"]()
+mockMenuItemCallbacks["sync code"]()
+check(SyncService:isShowingQrOverlay(), "zweimal waehlen: bleibt einfach offen")
+SelectionRoom:handleBButton()
+
+section("Spec 014: 'sync code' ohne Verknuepfung zeigt nur einen Hinweis (FR-006, FR-003)")
+SyncService:saveState({})
+mockMenuItemCallbacks["sync code"]()
+check(SyncService:isShowingQrOverlay() and SyncService:getCodeScreenKind() == "unlinked", "Hinweis-Screen offen (Art 'unlinked')")
+alignedTexts = {}
+SelectionRoom:update()
+check(drawnContains("*Not linked yet*"), "Text 'Not linked yet'")
+check(not drawnContains("PIN"), "kein PIN-Text")
+check(datastoreFiles["sync/state"].uid == nil and datastoreFiles["sync/state"].pin == nil, "keine UID/PIN erzeugt")
+SelectionRoom:handleBButton()
+check(not SyncService:isShowingQrOverlay(), "B schliesst den Hinweis")
+SyncService:saveState({ uid = TEST_UID, paired = true })   -- verknuepft, aber PIN fehlt
+mockMenuItemCallbacks["sync code"]()
+check(SyncService:getCodeScreenKind() == "unlinked" and SyncService:getState().pin == nil,
+    "fehlende PIN: Hinweis statt leerer PIN, keine neue PIN")
+SelectionRoom:handleBButton()
+
+section("Spec 014: 'sync code' wirkt nicht waehrend Dialog/Liste (FR-007)")
+linkedState()
+SelectionRoom:entered()
+SelectionRoom:setSelectedIndex(1)
+SelectionRoom:handleDeleteImage()
+mockMenuItemCallbacks["sync code"]()
+check(not SyncService:isShowingQrOverlay(), "Loesch-Bestaetigung offen: nichts passiert")
+SelectionRoom:handleBButton()
+
+section("Spec 014: Upload-Ergebnis beim ersten Verknuepfen mit ID (FR-009)")
+closeAllModals()
+SyncService:saveState({ uid = TEST_UID, pin = TEST_PIN })
+mockRawFiles["saves/bild1/sheet"] = "PDIRAWBYTES"
+mockRawFiles["saves/bild1/frames.json"] = '{"frames":[]}'
+SyncService:startSync("bild1")
+pump(2)
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-14","expires_at":"x"}')
+pump(2)
+simulateHttpResponse(201, '{"status":"success","image_id":"u-14","hash":"h-14"}')
+pump(4)
+check(SyncService:isShowingQrOverlay() and SyncService:getCodeScreenKind() == "upload", "erstes Verknuepfen: Code-Screen 'upload'")
+alignedTexts = {}
+SyncService:draw()
+check(drawnContains("Uploaded! PIN: ") and drawnContains("ID: " .. TEST_UID), "Upload-Screen zeigt PIN-Zeile und UID")
+SyncService:handleButton("B")
+
+section("Spec 014: Upload laeuft im Hintergrund, Bedienung bleibt frei (FR-013, FR-014, FR-015)")
+linkedState()
+SelectionRoom:entered()
+SelectionRoom:setSelectedIndex(1)
+SyncService:startSync("bild1")
+check(SyncService:isBusy() and not SyncService:isModal(), "Job laeuft, aber nichts Modales")
+check((SyncService:getJobStatusText() or ""):find("uploading bild1", 1, true) ~= nil, "dezente Fortschrittszeile 'uploading bild1'")
+local before = SelectionRoom:getCrankAccumDegrees()
+SelectionRoom:handleRightButton()
+check(lastSelectedIndex() == 2, "Navigation waehrend des Uploads moeglich")
+SyncService:startSync("bild1")
+check(SyncService:getTransientStatusMessage() == "Already uploading bild1", "gleicher Upload nicht doppelt")
+SyncService:startDownload()
+check((SyncService:getJobStatusText() or ""):find("(+1)", 1, true) ~= nil, "Download wird eingereiht (+1)")
+openedInEditor = nil
+SelectionRoom:setSelectedIndex(1)
+SelectionRoom:handleAButton()
+check(openedInEditor == "bild1", "A oeffnet den Editor trotz laufendem Upload")
+pump(2)
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-15","expires_at":"x"}')
+pump(2)
+simulateHttpResponse(201, '{"status":"success","image_id":"u-15","hash":"h-15"}')
+pump(2)
+check(not SyncService:isShowingQrOverlay(), "schon verknuepft: kein Vollbild nach dem Upload")
+check(SyncService:isBusy() and lastConn().lastPath == "/login", "danach startet der eingereihte Download (Login)")
+drainJobs()
+closeAllModals()
+
+section("Spec 014: PIN erscheint in keiner Log-Ausgabe (FR-010, SC-004)")
+do
+    local logged = {}
+    local realPrint = print
+    print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        logged[#logged + 1] = table.concat(parts, " ")
+    end
+    linkedState()
+    SyncService:openSyncCode(); SyncService:draw(); SyncService:handleButton("B")
+    SyncService:devDumpState()
+    SyncService:startSync("bild1")
+    pump(2)
+    simulateHttpResponse(400, "")
+    pump(2)
+    simulateHttpResponse(201, '{"status":"success"}')
+    pump(2)
+    simulateHttpResponse(200, '{"status":"success","session_token":"tok-16","expires_at":"x"}')
+    pump(2)
+    simulateHttpResponse(201, '{"status":"success","hash":"h-16"}')
+    pump(4)
+    SyncService:startDownload()
+    pump(2)
+    simulateHttpResponse(200, '{"status":"success","session_token":"tok-17","expires_at":"x"}')
+    pump(2)
+    simulateHttpResponse(0, "")
+    pump(4)
+    print = realPrint
+    local leaked = false
+    for _, line in ipairs(logged) do
+        if line:find(TEST_PIN, 1, true) then leaked = true end
+    end
+    check(#logged > 0, "Sync-Pfade haben geloggt (Test greift)")
+    check(not leaked, "keine Log-Zeile enthaelt die PIN (Code-Screen, Dev-Dump, Upload mit Re-Pair, Download)")
+    closeAllModals()
+end
+
+section("Spec 014: Hintergrund-Abgleich beim Betreten, gedrosselt (FR-017)")
+SyncService.AUTO_REFRESH = true
+linkedState({ images = { bild1 = { hash = "h-old", lastEdited = 0 } } })
+SyncService:clearRemoteCache()
+SelectionRoom:entered()
+check(SyncService:isBusy(), "Betreten startet den Abgleich im Hintergrund")
+pump(1)
+check(lastConn().lastPath == "/login", "Abgleich beginnt mit Login")
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-r","expires_at":"x"}')
+pump(2)
+check(lastConn().lastPath == "/sync/images", "danach GET /sync/images")
+simulateHttpResponse(200, listJson({
+    { id = "aaaaaaaa-0000-4000-8000-000000000141", client = "bild1", name = "bild1", hash = "h-new" },
+    { id = "aaaaaaaa-0000-4000-8000-000000000142", client = "stern", name = "stern", hash = "h-stern" },
+}))
+pump(4)
+check(not SyncService:isBusy() and not SyncService:isModal(), "Abgleich fertig, kein Picker, nichts Modales")
+local remoteOnly = SyncService:getRemoteOnlyProjects()
+check(#remoteOnly == 1 and remoteOnly[1].id == "stern", "Server-Projekt ohne lokale Kopie erkannt")
+SelectionRoom:update()
+local entries14 = SelectionRoom:getEntries()
+local remoteIdx = nil
+for i, e in ipairs(entries14) do if e.kind == "remote" and e.id == "stern" then remoteIdx = i end end
+check(remoteIdx ~= nil and entries14[#entries14].kind == "new", "Raster zeigt den Server-Eintrag vor '+ New Image'")
+check(entries14[1].syncStatus == "serverNewer", "bild1: Server-Stand neuer (Hash weicht ab)")
+check(SelectionRoom.entryLabel(entries14[remoteIdx]) == "stern (on server, A: download)", "Namenszeile des Server-Eintrags")
+local connsThrottle = #mockConnections
+SelectionRoom:entered()
+check(not SyncService:isBusy() and #mockConnections == connsThrottle, "erneutes Betreten innerhalb 60 s: kein weiterer Abgleich")
+mockTimeMs = mockTimeMs + 61000
+SelectionRoom:entered()
+check(SyncService:isBusy(), "nach 60 s: erneuter Abgleich")
+pump(1)
+simulateHttpResponse(0, "")   -- offline
+pump(3)
+check(#SyncService:getRemoteOnlyProjects() == 1, "Netzwerkfehler: letzte Liste bleibt stehen")
+
+section("Spec 014: A auf Server-Eintrag laedt im Hintergrund (FR-018)")
+closeAllModals()
+SelectionRoom:entered()   -- innerhalb der Drossel: kein Abgleich
+SelectionRoom:update()
+entries14 = SelectionRoom:getEntries()
+for i, e in ipairs(entries14) do if e.kind == "remote" and e.id == "stern" then remoteIdx = i end end
+SelectionRoom:setSelectedIndex(remoteIdx)
+openedInEditor = nil
+SelectionRoom:handleAButton()
+check(openedInEditor == nil and SyncService:isBusy() and not SyncService:isModal(), "kein Editor, Download-Job laeuft ohne Modal")
+pump(1)
+check(lastConn().lastPath == "/login", "ohne Token: zuerst Login")
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-d","expires_at":"x"}')
+pump(2)
+check(lastConn().lastPath == "/sync/sheet/aaaaaaaa-0000-4000-8000-000000000142", "dann das Sheet des Server-Projekts")
+simulateHttpResponse(200, "Playdate IMG" .. string.rep("\0", 40))
+pump(2)
+simulateHttpResponse(200, framesJsonV11("stern"))
+pump(10)
+check(SyncService:findLocalEntry("stern") ~= nil, "Projekt lokal angelegt")
+check(SyncService:getTransientStatusMessage() == "Downloaded: stern", "Hinweis 'Downloaded: stern'")
+check(SyncService:isBusy() and lastConn().lastPath == "/login", "nach dem Sync startet ein Abgleich")
+pump(1)
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-r2","expires_at":"x"}')
+pump(2)
+simulateHttpResponse(200, listJson({
+    { id = "aaaaaaaa-0000-4000-8000-000000000141", client = "bild1", name = "bild1", hash = "h-new" },
+    { id = "aaaaaaaa-0000-4000-8000-000000000142", client = "stern", name = "stern", hash = "h-stern" },
+}))
+pump(4)
+check(#SyncService:getRemoteOnlyProjects() == 0, "nach dem Download kein Server-only-Eintrag mehr")
+SyncService.AUTO_REFRESH = false
+
+section("Spec 014: Kennzeichnung lokaler Bilder (FR-019)")
+linkedState({ images = { a = { hash = "h-a", lastEdited = 5 }, b = { hash = "h-b", lastEdited = 5 } } })
+SyncService:clearRemoteCache()
+check(SyncService:localSyncStatus("a", 5) == "synced", "ohne Server-Liste, Record passt: synced")
+check(SyncService:localSyncStatus("a", 6) == "changed", "lokal neu gespeichert: changed")
+check(SyncService:localSyncStatus("neu", 1) == "localOnly", "nie hochgeladen: localOnly")
+SyncService:saveState({})
+check(SyncService:localSyncStatus("a", 5) == nil, "nicht verknuepft: keine Kennzeichnung")
+check(SelectionRoom.entryLabel({ kind = "image", name = "x", syncStatus = "localOnly" }) == "x (not uploaded)"
+    and SelectionRoom.entryLabel({ kind = "image", name = "x", syncStatus = "changed" }) == "x (changed)"
+    and SelectionRoom.entryLabel({ kind = "image", name = "x", syncStatus = "serverNewer" }) == "x (newer on server)"
+    and SelectionRoom.entryLabel({ kind = "image", name = "x", syncStatus = "synced" }) == "x",
+    "Namenszeile nennt den Sync-Zustand")
+local badgeOk = pcall(function()
+    for _, s in ipairs({ "localOnly", "changed", "serverNewer", "synced" }) do SelectionRoom:drawSyncBadge(s, 50, 50) end
+    SelectionRoom:drawRemoteCell(60, 40, 36)
+end)
+check(badgeOk, "Plaketten und Server-Zelle zeichnen ohne Fehler")
+
+section("Spec 014: im Editor offenes Bild wird nie ersetzt, Picker nur im Auswahlscreen (FR-020, FR-016)")
+testIndex.images = { { id = "hero", name = "hero", frameCount = 1, lastEdited = 100 } }
+linkedState({ images = { hero = { hash = "h-old", lastEdited = 100 } } })
+local realOpen, realActive = SyncService.isImageOpen, SyncService.isSelectionActive
+SyncService.isImageOpen = function(id) return id == "hero" end
+local tgt = SyncService:resolveTarget({ id = "x", client_image_id = "hero", name = "hero", hash = "h-new" })
+check(tgt.asCopy == true, "Bild im Editor offen: Download wird Kopie")
+SyncService.isImageOpen = realOpen
+SyncService.isSelectionActive = function() return false end
+SyncService:startDownload()
+pump(1)
+simulateHttpResponse(200, '{"status":"success","session_token":"tok-p","expires_at":"x"}')
+pump(2)
+simulateHttpResponse(200, listJson({ { id = "aaaaaaaa-0000-4000-8000-000000000143", client = "mond", name = "mond", hash = "h-m" } }))
+pump(4)
+check(not SyncService:isPickerOpen() and SyncService:getTransientStatusMessage() == "1 new on server - crank back",
+    "ausserhalb des Auswahlscreens: Hinweis statt Liste")
+SyncService.isSelectionActive = realActive
+
+-- Aufraeumen
+editorMock.setImage = realEditorSetImage
+rawset(playdate.graphics, "drawTextAligned", nil)
+ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
+SyncService:clearRemoteCache()
+SyncService:saveState({})
+crankChangeValue = 0
+end)()
 
 -- ── Ergebnis ──────────────────────────────────────────────────────────────────
 

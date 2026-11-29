@@ -33,6 +33,7 @@ import "FrameManagementView"
 import "TileOrder"          -- Spec 013: Tile-Nummerierung + Umordnen
 import "TilemapView"        -- Spec 013: Tilemap-Ansicht
 import "ImageStoreCodec"
+import "SyncService"        -- Spec 014: Hintergrund-Jobs auch ausserhalb des Auswahlscreens
 
 -- Natives 400×240-Rendering ohne Skalierung
 -- (SDK: playdate.display.setScale — 2/4/8 würden das Bild vergrößern)
@@ -67,6 +68,19 @@ PixelRoom:init(switchRoom, ZoomRoom, EditorRoom)   -- Spec 011: EditorRoom fuer 
 FrameManagementView:init(switchRoom, EditorRoom, TilemapView)
 TilemapView:init(switchRoom, FrameManagementView, EditorRoom)
 
+-- Spec 014: Sync-Jobs laufen im Hintergrund weiter, auch im Editor.
+-- SyncService kennt die Raeume nicht; main.lua beantwortet seine zwei Fragen.
+SyncService.isSelectionActive = function()
+    return currentRoom == SelectionRoom
+end
+SyncService.isImageOpen = function(id)
+    if currentRoom == SelectionRoom or currentRoom == TitleRoom then
+        return false
+    end
+    local data = EditorRoom:getImageData()
+    return data ~= nil and data.id == id
+end
+
 -- Startraum aktivieren (wie switchRoom, nur ohne pop — der Stack ist noch leer)
 currentRoom = TitleRoom
 currentRoom:entered()
@@ -79,6 +93,12 @@ function playdate.update()
     -- getrieben (siehe CoreLibs/qrcode.lua) und braucht daher eine laufende
     -- Timer-Pumpe, sonst feuert ihr Callback nie.
     playdate.timer.updateTimers()
+    -- Spec 014: SelectionRoom treibt SyncService selbst an (vor ihren
+    -- fruehen Returns); in allen anderen Raeumen uebernimmt das main.lua,
+    -- damit Upload/Download beim Weiterarbeiten nicht einfrieren.
+    if currentRoom ~= SelectionRoom then
+        SyncService:tick()
+    end
     currentRoom:update()
 end
 
