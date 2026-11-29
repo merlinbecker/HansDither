@@ -726,3 +726,11 @@ A auf ausgegrautem Eintrag → `SyncService:downloadRemoteProject` → Job `down
 4. Job fertig → `SYNC-TIMING upload: …` → `refreshRemote(true)` startet sofort den Job `refresh`; Verbindung bleibt offen.
 5. `GET /sync/images` auf derselben Verbindung (`conn=reused`) → Liste → `SYNC-TIMING refresh: … connects=0 login=cached` → Queue leer → Verbindung schliessen.
 6. Schliesst der Server zwischendurch (`connectionClosed`) oder bleibt ein wiederverwendeter Request ohne Antwort, baut der naechste Request neu auf (bzw. wird einmal auf neuer Verbindung wiederholt).
+
+## 6.27 Szenario: Abgleich gegen eine chunked-Antwort, Debug-Ansicht (Spec 018, AD-064)
+
+1. Betreten des Auswahlscreens (verknuepft) → Vorwaermen + Job `refresh`; der Job wartet, bis der WLAN-Callback kommt (max. 10 s).
+2. `POST /login` mit keep-alive; Antwort ohne `Content-Length` (chunked) → Ende am Abschluss-Chunk bzw. nach 300 ms Ruhe mit vollstaendigem JSON; Rahmen dekodiert; Verbindung verworfen, keep-alive bis Neustart aus.
+3. `GET /sync/images` auf eigener Verbindung ohne keep-alive → Server schliesst nach der Antwort → Liste → Server-only-Eintraege im Raster vor „+ New Image“.
+4. Fehler: Parse/Status/Timeout → Hinweis in der Statuszeile; offline → still. Drossel zurueckgesetzt, naechstes Betreten versucht erneut. Ergebnis und SYNC-Zeilen landen im Debug-Zustand.
+5. Systemmenue „sync code“ → A → Debug-Ansicht (Zustand + letzte 20 SYNC-Zeilen); D-Pad/Kurbel scrollen, B schliesst.

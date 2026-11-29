@@ -304,3 +304,9 @@ Kurbel-Gesten.
 - **Verbindung je Job** (`KEEP_ALIVE`): ein `playdate.network.http`-Objekt fuer alle Backend-Requests eines Jobs und eines direkt folgenden; geschlossen, sobald die Queue leer ist oder ein Job abstuerzt. Die Entwickler-Sonde gegen example.com nutzt nie die Backend-Verbindung.
 - **Messzeilen**: `SYNC-HTTP` je Request, `SYNC-TIMING` je Job, Format in `specs/017-sync-beschleunigen/contracts/sync-timing.md`; holen ueber die Simulator-Konsole (Geraet per USB: blaue Zeilen).
 - **Geheimnisse in Logs**: PIN und Token nie, UID nur `..` + letzte 4 Zeichen (`maskUid`); gilt fuer alle `SyncService`-Zeilen. Headless-Test prueft das.
+
+## 8.15 Fehlersichtbarkeit und Debug-Ansicht beim Sync (Spec 018, AD-064)
+
+- **Kein stiller Abbruch**: Hintergrund-Abgleich zeigt Parse-Fehler, unerwartete Status, Timeouts und Anmeldefehler als kurzen Hinweis; nur offline bleibt still. Jeder Vorgang schreibt Art, Uhrzeit, Ergebnis und Fehlergrund in den Debug-Zustand (nur RAM).
+- **Zeitgrenze**: kein Request wartet laenger als 20 s.
+- **Debug-Ansicht**: A im Code-Screen; zeigt nur geheimnisfreie Daten (ID `..xxxx`, Token nur „cached yes/no“, SYNC-Zeilen aus dem Ringpuffer). Headless-Test prueft, dass weder PIN noch Token noch volle UID gezeichnet werden.

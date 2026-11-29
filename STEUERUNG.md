@@ -5,7 +5,7 @@ komplette Tastenbelegung (inkl. der tastenlosen **Schüttelgeste**) und die
 Einträge im Playdate-Systemmenü („Kontextmenü", erreichbar über die
 ⊞-Menütaste).
 
-Stand: `Source/pdxinfo` buildNumber 46 · bis Spec 017 (Sync beschleunigen: Token-Cache, eine Verbindung je Vorgang, WLAN vorwärmen, Messzeilen) enthalten.
+Stand: `Source/pdxinfo` buildNumber 47 · bis Spec 018 (Server-Projekte wieder sichtbar, Sync-Fehler als Hinweis, Debug-Ansicht) enthalten.
 
 ---
 
@@ -210,6 +210,28 @@ Kopie).
   Sie enthalten weder PIN noch Anmelde-Token noch die volle ID und dürfen
   weitergeschickt werden. Format: `specs/017-sync-beschleunigen/contracts/sync-timing.md`.
 
+### Sync-Fehler und Debug-Ansicht (Spec 018)
+
+- Scheitert der automatische Abgleich, erscheint unten rechts kurz ein Hinweis:
+  `Server list: invalid data`, `Server list: HTTP <code>`,
+  `Server timeout - list not loaded` oder ein Anmeldefehler. Ohne Netz
+  (offline) bleibt es still; der Fehler steht dann in der Debug-Ansicht. Beim
+  nächsten Betreten des Auswahlscreens wird sofort neu versucht.
+- **Debug-Ansicht öffnen**: Systemmenü **„sync code“** → im Code-Screen (bzw.
+  „Not linked yet“) **A** drücken. Ein vierter Menüeintrag ist nicht möglich
+  (SDK: höchstens 3, alle belegt).
+- Inhalt: verknüpft ja/nein und ID als `..xxxx`, letzter Vorgang mit Uhrzeit
+  und Ergebnis bzw. Fehler, Anzahl lokal / Server / nur Server, Token gemerkt
+  ja/nein, keep-alive an/aus, WLAN (Vorwärmen, Status), darunter die letzten
+  20 `SYNC-HTTP`/`SYNC-TIMING`-Zeilen (neueste oben). Nie PIN, Token oder die
+  volle ID.
+
+| Eingabe | Wirkung |
+|---|---|
+| **D-Pad hoch/runter** | eine Zeile scrollen |
+| **Kurbel** | scrollen (je 30° eine Zeile), keine Sync-Geste |
+| **B** | Debug-Ansicht schließen (zurück zum Auswahlscreen) |
+
 ### Steuerung
 
 | Eingabe | Wirkung |
@@ -248,8 +270,8 @@ Vollbild mit QR-Code (`https://www.hans-dither.de/?uid=…`), `PIN`, `ID: pd-…
 und „Scan or open hans-dither.de“. Aufruf jederzeit über das Systemmenü
 **„sync code“**; automatisch nur einmal, wenn ein Upload das Gerät **erstmals**
 verknüpft („Uploaded! PIN: …“). Nicht verknüpft: Hinweis „Not linked yet“ ohne
-QR/PIN. **B** schließt; A, D-Pad und Kurbel tun dort nichts. Die PIN wird
-nirgends geloggt.
+QR/PIN. **B** schließt; **A** öffnet die Debug-Ansicht (Spec 018); D-Pad und
+Kurbel tun dort nichts. Die PIN wird nirgends geloggt.
 
 ### Download-Liste (nach Kurbel rückwärts, Spec 012)
 Vollbild-Liste „Download from www.hans-dither.de“. Markierung rechts:
