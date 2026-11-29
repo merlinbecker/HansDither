@@ -239,3 +239,17 @@
 
 - Stimulus: verknuepfter Nutzer oeffnet den Auswahlscreen.
 - Reaktion: ID sichtbar; Server-Projekte ausgegraut; nicht hochgeladene/geaenderte/serverseitig neuere Bilder gekennzeichnet.
+
+## 10.9 Ergaenzende Qualitaetsszenarien (Spec 017 — Sync beschleunigen)
+
+### QS-35 Effizienz: wenige Requests und Verbindungen je Vorgang
+
+- Stimulus: verknuepftes Geraet mit gueltigem Token laedt ein Server-Projekt herunter bzw. laedt ein Bild hoch (mit Abgleich danach).
+- Reaktion: Download 2 Requests auf 1 Verbindung (vorher 3/3), Upload + Abgleich 2 Requests auf 1 Verbindung (vorher 4/4), kein `/login`.
+- Nachweis: Headless-Abschnitte „Spec 017: …“; Geraetezahlen `SYNC-TIMING` (quickstart.md).
+
+### QS-36 Vertraulichkeit: Messzeilen sind weitergebbar
+
+- Stimulus: Nutzer kopiert alle `SYNC-`-Zeilen aus der Konsole.
+- Reaktion: keine PIN, kein Token, keine volle UID.
+- Nachweis: Headless-Abschnitt „Spec 017: SYNC-TIMING-Format und keine Geheimnisse im Log“.

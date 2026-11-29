@@ -139,7 +139,7 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 
 | ID | Risiko / Schuld | Auswirkung | Gegenmassnahme | Status |
 |---|---|---|---|---|
-| R-43 | Jeder Sync-Job (auch der Abgleich) meldet sich neu an; kein Token-Cache | ein zusaetzlicher kleiner Request je Job, eine Session-Zeile je Login | Abgleich gedrosselt (60 s, nur bei Anlaessen); Backend raeumt abgelaufene Sessions auf; Token-Cache als spaetere Optimierung | **Akzeptiert** |
+| R-43 | Jeder Sync-Job (auch der Abgleich) meldet sich neu an; kein Token-Cache | ein zusaetzlicher kleiner Request je Job, eine Session-Zeile je Login | Abgleich gedrosselt (60 s, nur bei Anlaessen); Backend raeumt abgelaufene Sessions auf; Token-Cache als spaetere Optimierung | **Erledigt (Spec 017, ADR-062)** |
 | R-44 | Lesen vor dem Upload sowie Pruefladen/Schreiben nach dem Download laufen in je einem Frame | kurzer Ruckler bei grossen Bildern moeglich | einmalig pro Bild, Bilder ≤ 300 KB; Gerätetest (quickstart.md) | **Akzeptiert** |
 | R-45 | Server-Liste nur im Speicher | nach dem Start bis zum ersten Abgleich (bzw. offline) keine Server-Eintraege/„Server neuer“-Plaketten | bewusst: keine veralteten Eintraege; Abgleich beim Start | **Akzeptiert** |
 | R-46 | Lokal geloeschtes, hochgeladenes Bild erscheint wieder als Server-Projekt | kann ueberraschen | Namenszeile „(on server, A: download)“; Loeschen auf dem Server bleibt T-B3 | **Offen (T-B3)** |
@@ -152,3 +152,13 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 |---|---|---|---|---|
 | R-016a | Panic aendert SDK-Lizenz, Download-URL oder entfernt die gepinnte Version | CI-Build scheitert oder waere lizenzrechtlich neu zu bewerten | Gepinnte Version + Pruefsumme schlagen sichtbar fehl statt still etwas anderes zu bauen; Lizenz bei jedem SDK-Update erneut lesen (ADR-061); lokaler Build bleibt moeglich | **Beobachten** |
 | R-016b | Artefakte sind nur 30 Tage verfuegbar und nur fuer angemeldete GitHub-Nutzer ladbar | Alte Builds weg | Fuer dauerhafte Staende Tag `v*` → Release | **Akzeptiert** |
+
+## 11.14 Spec 017 — Sync beschleunigen
+
+| ID | Risiko / Schuld | Auswirkung | Gegenmassnahme | Status |
+|---|---|---|---|---|
+| R-49 | keep-alive ist nur laut SDK-Doku belegt, auf dem Geraet unbestaetigt | evtl. kein Zeitgewinn (`conn=reused` so langsam wie `new`) | Rueckfall bei Fehlern auf neue Verbindung; Schalter `KEEP_ALIVE`; Geraetezahlen (quickstart.md) | **Offen (Nutzer)** |
+| R-50 | Antwortende auf offener Verbindung ohne `Content-Length` erst mit SDK-Timeout | einzelner Request haengt bis zum Timeout | zusaetzlich Ende per `getProgress()`; Backend setzt `Content-Length` bei Dateien; Notbremse `KEEP_ALIVE = false` | **Beobachten** |
+| R-51 | Token-Lebensdauer relativ (25 min) statt aus `expires_at` | kuerzere Server-Sessions → ein zusaetzlicher Re-Login | 401 → genau ein Re-Login; `SESSION_TIMEOUT` im Backend 1800 s | **Akzeptiert** |
+| R-52 | WLAN-Vorwaermen haelt das Radio bis ca. 30 s an | etwas Strom | nur verknuepft, 20 s Drossel, Abgleich nutzt das WLAN ohnehin | **Akzeptiert** |
+| T-17a | Spec 017 US2 (`/sync/bundle/{id}`, ETag an `/sync/images`) nur als Entwurf | ein Request mehr beim Download, volle Liste beim Abgleich | Bau erst bei Geraetezahlen > 1 s (contracts/sync-bundle.md); braucht `deploy.sh` beim Nutzer | **Offen (Projektinhaber)** |

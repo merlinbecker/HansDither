@@ -717,3 +717,12 @@ Fehlerpfade: Netzwerk/429/Pairing wie Upload (6.8); 401 beim Dateiabruf -> genau
 ## 6.25 Szenario: Server-Projekt aus dem Raster laden (Spec 014, AD-060)
 
 A auf ausgegrautem Eintrag → `SyncService:downloadRemoteProject` → Job `download:<remoteId>`: Login → `/sync/sheet/{id}` → `/sync/frames/{id}` → `installDownloadedProject` (Staging, Pruefladen, Ziel per `resolveTarget` — Kopie, wenn lokal geaendert oder im Editor offen) → Hinweis `Downloaded: <name>`, `consumeLibraryChange` → Raster neu, Bild selektiert → Abgleich.
+
+## 6.26 Szenario: Upload mit gemerktem Token, Abgleich auf derselben Verbindung (Spec 017, AD-062/063)
+
+1. Betreten des Auswahlscreens (verknuepft) → `prewarmWifi()`; naechster `tick()` → `playdate.network.setEnabled(true, cb)`.
+2. Kurbel vorwaerts → Job `upload` → `acquireToken`: Token gueltig → kein `/login`; sonst Login-Kette (ggf. Re-Pair) und Token merken.
+3. `httpAndWait`: keine offene Job-Verbindung → `http.new` + `setKeepAlive(true)` → `POST /upload` → `SYNC-HTTP … conn=new`. 401 → Token verwerfen, frischer Login, Upload genau einmal wiederholen.
+4. Job fertig → `SYNC-TIMING upload: …` → `refreshRemote(true)` startet sofort den Job `refresh`; Verbindung bleibt offen.
+5. `GET /sync/images` auf derselben Verbindung (`conn=reused`) → Liste → `SYNC-TIMING refresh: … connects=0 login=cached` → Queue leer → Verbindung schliessen.
+6. Schliesst der Server zwischendurch (`connectionClosed`) oder bleibt ein wiederverwendeter Request ohne Antwort, baut der naechste Request neu auf (bzw. wird einmal auf neuer Verbindung wiederholt).

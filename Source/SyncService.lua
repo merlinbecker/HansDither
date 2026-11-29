@@ -72,6 +72,17 @@ SyncService.REFRESH_MIN_INTERVAL_MS = 60000
 -- kein Bild im Editor offen) — SyncService kennt die Raeume nicht direkt.
 SyncService.isSelectionActive = function() return true end
 SyncService.isImageOpen = function(id) return false end
+-- Spec 017: Session-Token im Speicher merken (research.md R5). Backend-
+-- SESSION_TIMEOUT 1800 s minus 5 min Sicherheitsabstand; expires_at aus
+-- /login hat keine Zeitzone und wird daher nicht ausgewertet. 401 fuehrt
+-- immer zu genau einem Re-Login. TOKEN_CACHE = false: Verhalten wie Spec 014.
+SyncService.TOKEN_CACHE = true
+SyncService.TOKEN_TTL_MS = 25 * 60 * 1000
+-- Spec 017: eine Verbindung je Job per keep-alive (research.md R2).
+-- KEEP_ALIVE = false: eine Verbindung je Request wie bis Spec 014 (Notbremse).
+SyncService.KEEP_ALIVE = true
+-- Spec 017: WLAN vorwaermen beim Betreten des Auswahlscreens (research.md R4)
+SyncService.WIFI_PREWARM_MIN_INTERVAL_MS = 20000
 
 -- ── Logging (Nutzer-Feedback: Ablauf im Simulator-Log nachvollziehen) ────
 --
@@ -81,11 +92,41 @@ local function logSync(fmt, ...)
     print("[Sync] " .. string.format(fmt, ...))
 end
 
+-- Spec 017 FR-011: die UID erscheint in keinem Log vollstaendig, hoechstens
+-- ihre letzten 4 Zeichen. PIN und Session-Token werden nie geloggt.
+local function maskUid(uid)
+    if type(uid) ~= "string" or uid == "" then
+        return "nil"
+    end
+    return ".." .. uid:sub(-4)
+end
+
+-- Spec 017 contracts/sync-timing.md ST-01: lange Pfad-Segmente (UUIDs)
+-- auf erste und letzte 4 Zeichen kuerzen.
+local function shortPath(path)
+    return (tostring(path or ""):gsub("[^/]+", function(seg)
+        if #seg > 8 then
+            return seg:sub(1, 4) .. ".." .. seg:sub(-4)
+        end
+        return seg
+    end))
+end
+
+function SyncService.maskUid(uid) return maskUid(uid) end
+function SyncService.shortPath(path) return shortPath(path) end
+
 -- ── Modul-Zustand ─────────────────────────────────────────────────────────
 
 local cachedState = nil        -- sync/state, lazy geladen
 local operation = nil          -- aktive RoomOperation (laufender Hintergrund-Job)
 local pinSeeded = false
+
+-- Spec 017: nur im Speicher (data-model.md)
+local session = nil            -- { token, uid, receivedMs, receivedEpoch }
+local jobConn = nil            -- { conn = http-Objekt, closed = bool } des laufenden Jobs
+local timing = nil             -- Messung des laufenden Jobs
+local lastTiming = nil         -- Messung des zuletzt beendeten Jobs (Tests)
+local wifi = { wanted = false, requestedMs = nil, startedMs = nil, doneMs = nil, error = nil }
 
 -- Spec 014: Sync-Jobs laufen im Hintergrund. Statt des modalen loadingBar
 -- bekommt RoomOperation ein "stilles" Overlay, das nur den Phasentext fuer
@@ -223,7 +264,7 @@ function SyncService:getQrImage(uid)
     end
     qrPendingForUid = uid
     local startMs = playdate.getCurrentTimeMilliseconds()
-    logSync("QR: generating for uid=%s ...", uid)
+    logSync("QR: generating for uid=%s ...", maskUid(uid))
     local url = BACKEND_URL .. "/?uid=" .. uid
     gfx.generateQRCode(url, 128, function(img, err)
         if qrPendingForUid == uid then
@@ -233,9 +274,9 @@ function SyncService:getQrImage(uid)
         if img then
             qrImage = img
             qrForUid = uid
-            logSync("QR: done for uid=%s in %dms", uid, elapsedMs)
+            logSync("QR: done for uid=%s in %dms", maskUid(uid), elapsedMs)
         else
-            logSync("QR: FAILED for uid=%s after %dms: %s", uid, elapsedMs, tostring(err))
+            logSync("QR: FAILED for uid=%s after %dms: %s", maskUid(uid), elapsedMs, tostring(err))
         end
     end)
     return nil
@@ -248,6 +289,116 @@ local function urlEncode(value)
     return (value:gsub("[^%w%-%.%_%~]", function(c)
         return string.format("%%%02X", string.byte(c))
     end))
+end
+
+-- Spec 017 contracts/sync-timing.md ST-01: genau eine Zeile je Request.
+-- Bewusst ohne "[Sync] "-Praefix, damit grep '^SYNC-' alle Messzeilen findet.
+local function logHttp(host, method, path, status, elapsedMs, bytes, reused, err)
+    local line = string.format("SYNC-HTTP %s %s status=%s %dms %dB conn=%s",
+        method, shortPath(path), (status and status ~= 0) and tostring(status) or "ERR",
+        elapsedMs, bytes, reused and "reused" or "new")
+    if host ~= BACKEND_HOST then
+        line = line .. " host=" .. tostring(host)
+    end
+    if err then
+        line = line .. " err=" .. tostring(err)
+    end
+    print(line)
+end
+
+-- Spec 017: offene Job-Verbindung schliessen (Queue leer, Absturz, Fehler)
+local function closeJobConnection()
+    if jobConn then
+        jobConn.conn:close()
+        jobConn = nil
+    end
+end
+
+local function openConnection(host)
+    -- Port EXPLIZIT 443 statt nil (siehe R20): eine Live-Socket-Aufzeichnung
+    -- zeigte den Simulator-Prozess mindestens einmal tatsächlich auf Port 80
+    -- statt 443 verbunden, obwohl usessl=true gesetzt ist — das offizielle
+    -- SDK-Beispiel übergibt in JEDEM gezeigten Aufruf einen expliziten Port,
+    -- nie nil+usessl=true. Verlässt sich also nicht auf denselben
+    -- undokumentierten Port-Default, der hier offenbar fehlerhaft ist.
+    local connection, connErr = playdate.network.http.new(host, 443, true, "Hans Dither Sync")
+    if not connection then
+        return nil, connErr
+    end
+    -- Explizit statt auf einen undokumentierten SDK-Default zu vertrauen —
+    -- so im offiziellen Lua-Beispiel (SDK Examples/Networking/.../main.lua:
+    -- "http_conn:setConnectTimeout(2)"). Ändert nichts an EINER tatsächlichen
+    -- Netzwerkstörung, macht das Verhalten aber deterministisch/dokumentiert
+    -- statt vom SDK-internen Default abhängig zu sein (research.md R18).
+    connection:setConnectTimeout(8)
+    if timing then
+        timing.connects = timing.connects + 1
+    end
+    return connection
+end
+
+-- Ein Request auf einer (neuen oder offenen) Verbindung. state.closed wird
+-- gesetzt, sobald der Server die Verbindung schliesst. Rueckgabe:
+-- status, body, err, notSent. Spec 017 FR-012: Chunks per table.concat.
+local function requestOnce(state, path, headers, body, phaseLabel, method, keepAlive)
+    local connection = state.conn
+    local done = false
+    local status = nil
+    local chunks = {}
+    local received = 0
+
+    local function drain()
+        local avail = connection:getBytesAvailable()
+        if avail and avail > 0 then
+            local chunk = connection:read(avail)
+            if chunk then
+                chunks[#chunks + 1] = chunk
+                received = received + #chunk
+            end
+        end
+    end
+
+    connection:setHeadersReadCallback(function()
+        status = connection:getResponseStatus()
+    end)
+    connection:setRequestCallback(function()
+        drain()
+        -- Spec 017 research.md R3: auf einer offen gehaltenen Verbindung kommt
+        -- requestComplete ohne Content-Length evtl. erst mit dem Timeout; laut
+        -- getProgress() vollstaendig gelesen = fertig.
+        if keepAlive then
+            local _, total = connection:getProgress()
+            if total and total > 0 and received >= total then
+                done = true
+            end
+        end
+    end)
+    connection:setRequestCompleteCallback(function()
+        done = true
+    end)
+    connection:setConnectionClosedCallback(function()
+        done = true
+        state.closed = true
+    end)
+    if keepAlive then
+        connection:setKeepAlive(true)
+    end
+
+    local ok, sendErr
+    if method == "GET" then
+        ok, sendErr = connection:get(path, headers)
+    else
+        ok, sendErr = connection:post(path, headers, body)
+    end
+    if not ok then
+        return nil, "", sendErr or "Request could not be sent", true
+    end
+
+    while not done do
+        coroutine.yield(phaseLabel)
+    end
+    drain()
+    return status, table.concat(chunks), connection:getError(), false
 end
 
 -- ── Roher HTTP-Request als Coroutine-Baustein (research.md R4) ───────────
@@ -264,92 +415,86 @@ end
 -- Wartepfad gegen einen bekannt funktionierenden externen Host abfeuern
 -- kann — das einzige, was zwischen "Backend erreichbar" und "gar nichts
 -- erreichbar" unterscheidet (R19).
+--
+-- Spec 017 (ADR-062): Mit KEEP_ALIVE laufen alle Backend-Requests eines Jobs
+-- ueber EINE Verbindung (setKeepAlive(true); SDK: get()/post() "opens the
+-- connection to the server if it's not already open (e.g. from a previous
+-- request with keep-alive enabled)"). Hat der Server geschlossen, wird neu
+-- aufgebaut; scheitert ein Request auf einer wiederverwendeten Verbindung
+-- ohne Antwort, wird er genau einmal auf einer neuen wiederholt (Upload ist
+-- serverseitig idempotent, Update-in-place per image_id).
 local function httpAndWait(host, path, headers, body, phaseLabel, method)
-    local startMs = playdate.getCurrentTimeMilliseconds()
-    logSync("HTTP: %s %s%s ...", method, host, path)
-
-    -- Port EXPLIZIT 443 statt nil (siehe R20): eine Live-Socket-Aufzeichnung
-    -- zeigte den Simulator-Prozess mindestens einmal tatsächlich auf Port 80
-    -- statt 443 verbunden, obwohl usessl=true gesetzt ist — das offizielle
-    -- SDK-Beispiel übergibt in JEDEM gezeigten Aufruf einen expliziten Port,
-    -- nie nil+usessl=true. Verlässt sich also nicht auf denselben
-    -- undokumentierten Port-Default, der hier offenbar fehlerhaft ist.
-    local connection, connErr = playdate.network.http.new(host, 443, true, "Hans Dither Sync")
-    if not connection then
-        logSync("HTTP: %s %s%s could not open connection: %s", method, host, path, tostring(connErr))
-        return nil, nil, connErr or "Connection failed"
-    end
-
-    -- Explizit statt auf einen undokumentierten SDK-Default zu vertrauen —
-    -- so im offiziellen Lua-Beispiel (SDK Examples/Networking/.../main.lua:
-    -- "http_conn:setConnectTimeout(2)"). Ändert nichts an EINER tatsächlichen
-    -- Netzwerkstörung, macht das Verhalten aber deterministisch/dokumentiert
-    -- statt vom SDK-internen Default abhängig zu sein (research.md R18).
-    connection:setConnectTimeout(8)
-
-    local done = false
-    local status = nil
-    local responseBody = ""
-    local requestErr = nil
-
-    connection:setHeadersReadCallback(function()
-        status = connection:getResponseStatus()
-    end)
-    connection:setRequestCallback(function()
-        local avail = connection:getBytesAvailable()
-        if avail and avail > 0 then
-            local chunk = connection:read(avail)
-            if chunk then
-                responseBody = responseBody .. chunk
+    local keepAlive = SyncService.KEEP_ALIVE and host == BACKEND_HOST and operation ~= nil
+    local attempt = 0
+    while true do
+        attempt = attempt + 1
+        local state, reused
+        if keepAlive and jobConn and not jobConn.closed then
+            state, reused = jobConn, true
+        else
+            if keepAlive then
+                closeJobConnection()
+            end
+            local connection, connErr = openConnection(host)
+            if not connection then
+                logHttp(host, method, path, nil, 0, 0, false, connErr or "could not open connection")
+                return nil, nil, connErr or "Connection failed"
+            end
+            state, reused = { conn = connection, closed = false }, false
+            if keepAlive then
+                if type(connection.setKeepAlive) == "function" then
+                    jobConn = state
+                else
+                    keepAlive = false   -- SDK ohne keep-alive: Rueckfall
+                end
             end
         end
-    end)
-    connection:setRequestCompleteCallback(function()
-        done = true
-    end)
-    connection:setConnectionClosedCallback(function()
-        done = true
-    end)
 
-    local ok, postErr
-    if method == "GET" then
-        ok, postErr = connection:get(path, headers)
-    else
-        ok, postErr = connection:post(path, headers, body)
+        if timing then
+            timing.requests = timing.requests + 1
+        end
+        local startMs = playdate.getCurrentTimeMilliseconds()
+        local status, responseBody, requestErr, notSent =
+            requestOnce(state, path, headers, body, phaseLabel, method, keepAlive)
+        local elapsedMs = playdate.getCurrentTimeMilliseconds() - startMs
+
+        -- status 0 ist KEIN echter HTTP-Statuscode (die kleinste reale Antwort
+        -- ist 100) — er bedeutet, dass getResponseStatus() nie eine tatsächliche
+        -- Server-Antwort gesehen hat (z. B. DNS/TLS/Verbindungsfehler). Ohne
+        -- diese Unterscheidung wurde 0 bisher stillschweigend wie ein regulärer
+        -- HTTP-Status behandelt und landete in login()/pair() im generischen
+        -- "unauthorized"/"invalid"-Zweig — das täuschte einen Business-Logik-
+        -- Fehler (falsche PIN) vor, wo tatsächlich gar keine Antwort ankam, und
+        -- löste fälschlich einen Auto-Pair-Versuch aus (der aus demselben Grund
+        -- ebenfalls scheiterte). Nutzer-Feedback nach echtem Simulator-Log.
+        if notSent or status == nil or status == 0 then
+            logHttp(host, method, path, nil, elapsedMs, #responseBody, reused,
+                requestErr or (notSent and "not sent" or "no response"))
+            state.closed = true
+            if keepAlive then
+                closeJobConnection()
+            else
+                state.conn:close()
+            end
+            if not (reused and attempt == 1) then
+                if notSent then
+                    return nil, nil, requestErr or "Request could not be sent"
+                end
+                return nil, nil, requestErr or "No response from server"
+            end
+            logSync("HTTP: reused connection failed, retrying once on a new connection")
+        else
+            logHttp(host, method, path, status, elapsedMs, #responseBody, reused, nil)
+            if not keepAlive then
+                state.conn:close()
+            elseif state.closed then
+                closeJobConnection()
+            end
+            return status, responseBody, nil
+        end
     end
-    if not ok then
-        connection:close()
-        logSync("HTTP: %s %s%s could not be sent: %s", method, host, path, tostring(postErr))
-        return nil, nil, postErr or "Request could not be sent"
-    end
-
-    while not done do
-        coroutine.yield(phaseLabel)
-    end
-
-    requestErr = connection:getError()
-    connection:close()
-
-    local elapsedMs = playdate.getCurrentTimeMilliseconds() - startMs
-
-    -- status 0 ist KEIN echter HTTP-Statuscode (die kleinste reale Antwort
-    -- ist 100) — er bedeutet, dass getResponseStatus() nie eine tatsächliche
-    -- Server-Antwort gesehen hat (z. B. DNS/TLS/Verbindungsfehler). Ohne
-    -- diese Unterscheidung wurde 0 bisher stillschweigend wie ein regulärer
-    -- HTTP-Status behandelt und landete in login()/pair() im generischen
-    -- "unauthorized"/"invalid"-Zweig — das täuschte einen Business-Logik-
-    -- Fehler (falsche PIN) vor, wo tatsächlich gar keine Antwort ankam, und
-    -- löste fälschlich einen Auto-Pair-Versuch aus (der aus demselben Grund
-    -- ebenfalls scheiterte). Nutzer-Feedback nach echtem Simulator-Log.
-    if status == nil or status == 0 then
-        logSync("HTTP: %s %s%s NO RESPONSE after %dms (connection error: %s)",
-            method, host, path, elapsedMs, tostring(requestErr or "unknown"))
-        return nil, nil, requestErr or "No response from server"
-    end
-
-    logSync("HTTP: %s %s%s -> %s (%dms, %d bytes)", method, host, path, tostring(status), elapsedMs, #responseBody)
-    return status, responseBody, nil
 end
+
 
 local function httpPostAndWait(path, headers, body, phaseLabel)
     return httpAndWait(BACKEND_HOST, path, headers, body, phaseLabel, "POST")
@@ -384,10 +529,10 @@ local function pair(uid, pin)
     end
 
     if status == 201 then
-        logSync("pair: ok (uid=%s)", uid)
+        logSync("pair: ok (uid=%s)", maskUid(uid))
         return { ok = true }
     elseif status == 409 then
-        logSync("pair: uid_taken (409) - uid=%s already confirmed to another device", uid)
+        logSync("pair: uid_taken (409) - uid=%s already confirmed to another device", maskUid(uid))
         return { ok = false, reason = "uid_taken" }
     else
         logSync("pair: invalid (status=%s)", tostring(status))
@@ -447,7 +592,7 @@ end
 -- wirksam, eine fremde bereits bestätigte UID bleibt geschützt (409 ->
 -- "uid_taken", praktisch unerreichbar bei 2^64 zufälligen UIDs).
 local function ensurePairedAndLoggedIn(uid, pin)
-    logSync("auth: uid=%s", uid)
+    logSync("auth: login uid=%s", maskUid(uid))
     local loginResult = login(uid, pin)
     if loginResult.ok then
         return loginResult
@@ -467,6 +612,103 @@ local function ensurePairedAndLoggedIn(uid, pin)
 
     logSync("auth: auto-pair ok, retrying login")
     return login(uid, pin)
+end
+
+-- ── Spec 017: Session-Token-Cache (ADR-062, research.md R5/R6) ───────────
+
+local function markPaired()
+    local st = SyncService:getState()
+    if not st.paired then
+        st.paired = true
+        SyncService:saveState(st)
+    end
+end
+
+-- Gemerktes Token gueltig? Spielzeit UND Wanduhr (laeuft auch im Ruhezustand)
+-- muessen beide unter TOKEN_TTL_MS liegen; gebunden an die UID.
+local function sessionValid(uid)
+    if not SyncService.TOKEN_CACHE or session == nil or session.uid ~= uid then
+        return false
+    end
+    local ageMs = playdate.getCurrentTimeMilliseconds() - session.receivedMs
+    local ageS = playdate.getSecondsSinceEpoch() - session.receivedEpoch
+    return ageMs >= 0 and ageMs < SyncService.TOKEN_TTL_MS
+        and ageS >= 0 and ageS * 1000 < SyncService.TOKEN_TTL_MS
+end
+
+local function invalidateSession()
+    session = nil
+end
+
+-- Token aus dem Cache oder per Login-Kette (Login, ggf. Re-Pair). forceFresh
+-- erzwingt den Login (zweiter Versuch nach 401). Das Token selbst wird nie
+-- geloggt.
+local function acquireToken(uid, pin, forceFresh)
+    if not forceFresh and sessionValid(uid) then
+        if timing and timing.login == "none" then
+            timing.login = "cached"
+        end
+        logSync("auth: cached session (uid=%s)", maskUid(uid))
+        return { ok = true, sessionToken = session.token, cached = true }
+    end
+    session = nil
+    if timing then
+        timing.login = "fresh"
+    end
+    local auth = ensurePairedAndLoggedIn(uid, pin)
+    if auth.ok and SyncService.TOKEN_CACHE then
+        session = {
+            token = auth.sessionToken,
+            uid = uid,
+            receivedMs = playdate.getCurrentTimeMilliseconds(),
+            receivedEpoch = playdate.getSecondsSinceEpoch(),
+        }
+    end
+    return auth
+end
+
+-- Fuehrt fn(token) mit gueltigem Token aus. Liefert fn "token_expired"
+-- (401), wird das Token verworfen, genau einmal frisch angemeldet und fn
+-- genau einmal wiederholt (FR-004). initialToken (z. B. vom Picker) ersetzt
+-- den ersten Cache-/Login-Schritt.
+local function withSession(uid, pin, fn, initialToken)
+    local token = initialToken
+    if token then
+        if timing and timing.login == "none" then
+            timing.login = "cached"
+        end
+    else
+        local auth = acquireToken(uid, pin, false)
+        if not auth.ok then
+            return { ok = false, reason = auth.reason, detail = auth.detail }
+        end
+        markPaired()
+        token = auth.sessionToken
+    end
+    local result = fn(token)
+    if not result.ok and result.reason == "token_expired" then
+        logSync("auth: token rejected (401), logging in again once")
+        invalidateSession()
+        if timing then
+            timing.relogin = 1
+        end
+        local auth = acquireToken(uid, pin, true)
+        if not auth.ok then
+            return { ok = false, reason = auth.reason, detail = auth.detail }
+        end
+        markPaired()
+        result = fn(auth.sessionToken)
+    end
+    return result
+end
+
+-- Nur fuer Tests/Reset: gemerktes Token vergessen
+function SyncService:clearSession()
+    session = nil
+end
+
+function SyncService:hasValidSession()
+    return session ~= nil and sessionValid(session.uid)
 end
 
 -- ── Rohes Datei-Lesen (T017) ──────────────────────────────────────────────
@@ -539,10 +781,12 @@ end
 --   { ok = false, reason = "upload_failed", detail = "..." }
 -- Spec 014: snapshot = { pdi, json } wird beim Start gelesen (startSync);
 -- ohne snapshot (Dev-Trigger) wie bisher erst nach dem Login.
-local function attemptUpload(imageId, snapshot)
+local function attemptUpload(imageId, snapshot, forceFresh)
     logSync("upload: attempt imageId=%s", imageId)
     local st = SyncService:getState()
-    local authResult = ensurePairedAndLoggedIn(st.uid, st.pin)
+    -- Spec 017: gemerktes Token, Login nur ohne gueltiges Token bzw. im
+    -- zweiten Versuch nach 401 (forceFresh)
+    local authResult = acquireToken(st.uid, st.pin, forceFresh)
     if not authResult.ok then
         logSync("upload: aborted, auth failed (%s)", authResult.reason)
         return { ok = false, reason = authResult.reason, detail = authResult.detail }
@@ -598,11 +842,17 @@ end
 
 -- T022: 401 (abgelaufenes Token) -> genau ein Retry mit frischem Login.
 -- Alle anderen Fehler werden nicht automatisch wiederholt.
+-- Spec 017: das abgelehnte Token wird verworfen, der zweite Versuch meldet
+-- sich frisch an (forceFresh).
 local function uploadWithRetry(imageId, snapshot)
-    local result = attemptUpload(imageId, snapshot)
+    local result = attemptUpload(imageId, snapshot, false)
     if not result.ok and result.reason == "token_expired" then
         logSync("upload: token expired, retrying once with fresh login")
-        result = attemptUpload(imageId, snapshot)
+        invalidateSession()
+        if timing then
+            timing.relogin = 1
+        end
+        result = attemptUpload(imageId, snapshot, true)
     end
     return result
 end
@@ -727,11 +977,14 @@ function SyncService:isBusy()
 end
 
 local startNextJob
+local runWifiPrewarm
+local finishTiming
 
 -- Jeden Frame aufgerufen (SelectionRoom:update, sonst main.lua): treibt den
 -- laufenden Job ein Stueck weiter. Netzwerk-Wartezeit kostet hier nur ein
 -- coroutine.resume pro Frame (httpAndWait wartet callback-getrieben).
 function SyncService:tick()
+    runWifiPrewarm()
     if operation == nil then
         startNextJob()
         return
@@ -740,6 +993,8 @@ function SyncService:tick()
         operation = nil
         jobLabel, jobKey = nil, nil
         logSync("chain CRASHED: %s", tostring(err))
+        finishTiming(false)
+        closeJobConnection()
         showStatus("Error: " .. tostring(err))
     end)
     if operation == nil then
@@ -791,16 +1046,120 @@ function SyncService:drawResultModal()
     gfx.drawTextAligned("(B) close", 200, 214, kTextAlignment.center)
 end
 
+-- ── WLAN vorwaermen (Spec 017 FR-008, ADR-063, research.md R4) ──────────
+--
+-- SDK: "Playdate will connect to the configured access point automatically
+-- as needed and turn off the wifi radio after a 30 second idle timeout. This
+-- function allows a game to start connecting to the access point sooner,
+-- since that can take upwards of 10 seconds". Nicht blockierend (Callback).
+-- prewarmWifi() merkt den Wunsch nur vor (entered() kann aus einem Eingabe-
+-- Handler kommen); ausgefuehrt wird im naechsten tick() aus playdate.update.
+
+function SyncService:prewarmWifi()
+    if not SyncService:isLinked() then
+        return false
+    end
+    local now = playdate.getCurrentTimeMilliseconds()
+    if wifi.requestedMs and now - wifi.requestedMs < SyncService.WIFI_PREWARM_MIN_INTERVAL_MS then
+        return false
+    end
+    wifi.requestedMs = now
+    wifi.wanted = true
+    return true
+end
+
+runWifiPrewarm = function()
+    if not wifi.wanted then
+        return
+    end
+    wifi.wanted = false
+    local net = playdate.network
+    if not net or type(net.setEnabled) ~= "function" then
+        logSync("wifi: setEnabled not available, no prewarm")
+        return
+    end
+    local startMs = playdate.getCurrentTimeMilliseconds()
+    wifi.startedMs, wifi.doneMs, wifi.error = startMs, nil, nil
+    local ok, err = pcall(net.setEnabled, true, function(connectErr)
+        -- nur reagieren, wenn kein neueres Vorwaermen gestartet wurde
+        if wifi.startedMs ~= startMs then return end
+        wifi.doneMs = playdate.getCurrentTimeMilliseconds()
+        wifi.error = connectErr
+        if connectErr then
+            logSync("wifi: prewarm failed after %dms: %s", wifi.doneMs - startMs, tostring(connectErr))
+        else
+            logSync("wifi: ready after %dms", wifi.doneMs - startMs)
+        end
+    end)
+    if not ok then
+        wifi.error = tostring(err)
+        logSync("wifi: setEnabled failed: %s", tostring(err))
+    else
+        logSync("wifi: prewarm started")
+    end
+end
+
+-- Nur fuer Tests: letzte Messung bzw. Vorwaerm-Zustand
+function SyncService:getLastTiming()
+    return lastTiming
+end
+
+function SyncService:resetWifiPrewarm()
+    wifi = { wanted = false, requestedMs = nil, startedMs = nil, doneMs = nil, error = nil }
+end
+
 -- ── Job-Runner (Spec 014: Hintergrund + Queue) ────────────────────────────
+
+-- Spec 017 contracts/sync-timing.md ST-02: WLAN-Anteil fuer die Messzeile
+local function wifiText()
+    if wifi.startedMs == nil then
+        return "off"
+    elseif wifi.error then
+        return "error"
+    elseif wifi.doneMs == nil then
+        return "pending"
+    end
+    return tostring(wifi.doneMs - wifi.startedMs) .. "ms"
+end
+
+-- Spec 017: genau eine SYNC-TIMING-Zeile je Job (auch bei Absturz)
+finishTiming = function(ok)
+    if timing == nil then
+        return
+    end
+    local t = timing
+    timing = nil
+    t.totalMs = playdate.getCurrentTimeMilliseconds() - t.startMs
+    t.wifi = wifiText()
+    t.ok = ok == true
+    lastTiming = t
+    print(string.format(
+        "SYNC-TIMING %s: total=%dms requests=%d connects=%d login=%s relogin=%d wifi=%s ok=%s",
+        t.name, t.totalMs, t.requests, t.connects, t.login, t.relogin, t.wifi, tostring(t.ok)))
+end
+
+-- Spec 017: Verbindung nur offen halten, solange direkt ein weiterer Job folgt
+local function closeConnectionIfIdle()
+    if operation == nil and #jobQueue == 0 then
+        closeJobConnection()
+    end
+end
 
 local function startJob(job)
     local op = RoomOperation.new(silentOverlay)
     operation = op
     jobLabel, jobKey = job.label, job.key
+    timing = {
+        name = job.kind or "dev",
+        startMs = playdate.getCurrentTimeMilliseconds(),
+        requests = 0, connects = 0, login = "none", relogin = 0,
+    }
     op:start(job.label, job.phase, job.factory, function(result)
         operation = nil
         jobLabel, jobKey = nil, nil
+        finishTiming(type(result) == "table" and result.ok == true)
         job.onDone(result)
+        closeConnectionIfIdle()
     end)
 end
 
@@ -823,8 +1182,9 @@ end
 -- Gemeinsames Gerüst für alle Vorgänge (Upload, Liste, Download, Dev-
 -- Trigger). Laeuft sofort, wenn nichts laeuft; sonst hinten in die Queue.
 -- label = Text der Statuszeile, key = Duplikat-Kennung (optional).
-local function runOperation(label, phaseText, coroutineFn, onDone, key)
-    local job = { label = label, phase = phaseText, factory = coroutineFn, onDone = onDone, key = key }
+-- Spec 017: kind = Vorgangsname der Messzeile (upload|list|refresh|download).
+local function runOperation(label, phaseText, coroutineFn, onDone, key, kind)
+    local job = { label = label, phase = phaseText, factory = coroutineFn, onDone = onDone, key = key, kind = kind }
     if operation == nil then
         startJob(job)
     else
@@ -889,7 +1249,7 @@ local function startUpload(imageId, snapshot, wasLinked)
         else
             showStatus("Upload failed")
         end
-    end, "upload:" .. imageId)
+    end, "upload:" .. imageId, "upload")
 end
 
 -- Haupt-Einstiegspunkt: von SelectionRoom bei erreichter Crank-Schwelle
@@ -910,7 +1270,7 @@ function SyncService:startSync(imageId)
         SyncService:saveState(st)
     end
 
-    logSync("startSync: imageId=%s uid=%s paired=%s", imageId, uid, tostring(st.paired == true))
+    logSync("startSync: imageId=%s uid=%s paired=%s", imageId, maskUid(uid), tostring(st.paired == true))
 
     -- QR hängt nur von der (lokal bereits bekannten) uid ab -> parallel zum
     -- Netzwerk-Roundtrip anstoßen, siehe Kommentar bei getQrImage.
@@ -1222,14 +1582,6 @@ local function currentCredentials()
     return uid, st.pin
 end
 
-local function markPaired()
-    local st = SyncService:getState()
-    if not st.paired then
-        st.paired = true
-        SyncService:saveState(st)
-    end
-end
-
 local function showDownloadError(reason)
     if reason == "locked" then
         showStatus("Too many attempts - wait 5 min", 5000)
@@ -1248,17 +1600,17 @@ end
 
 -- Login + GET /sync/images als Coroutine-Rumpf (Kurbel-Download UND
 -- Hintergrund-Abgleich teilen ihn)
+-- Spec 017: Token aus dem Cache, 401 -> genau ein Re-Login (withSession)
 local function loginAndFetchList(uid, pin)
-    local auth = ensurePairedAndLoggedIn(uid, pin)
-    if not auth.ok then
-        return { ok = false, reason = auth.reason }
-    end
-    markPaired()
-    local list = fetchRemoteList(auth.sessionToken)
+    local usedToken = nil
+    local list = withSession(uid, pin, function(token)
+        usedToken = token
+        return fetchRemoteList(token)
+    end)
     if not list.ok then
-        return list
+        return { ok = false, reason = list.reason, detail = list.detail }
     end
-    return { ok = true, token = auth.sessionToken, images = list.images }
+    return { ok = true, token = usedToken, images = list.images }
 end
 
 local function storeRemoteList(images)
@@ -1294,7 +1646,7 @@ function SyncService:startDownload()
         return
     end
     local uid, pin = currentCredentials()
-    logSync("startDownload: uid=%s", uid)
+    logSync("startDownload: uid=%s", maskUid(uid))
     runOperation("loading server list", "Logging in...", function()
         return coroutine.create(function()
             return loginAndFetchList(uid, pin)
@@ -1309,7 +1661,7 @@ function SyncService:startDownload()
         lastRefreshMs = playdate.getCurrentTimeMilliseconds()
         storeRemoteList(result.images)
         offerCandidates(SyncService:classifyRemote(result.images), result.token)
-    end, "list")
+    end, "list", "list")
 end
 
 -- ── Hintergrund-Abgleich (Spec 014 FR-013) ────────────────────────────────
@@ -1349,7 +1701,7 @@ function SyncService:refreshRemote(force)
             pickerWanted = false
             offerCandidates(SyncService:classifyRemote(result.images), result.token)
         end
-    end, "list")
+    end, "list", "refresh")
     return true
 end
 
@@ -1434,19 +1786,12 @@ local function startProjectDownload(remote, token, label)
     end
     runOperation("downloading " .. label, "Downloading...", function()
         return coroutine.create(function()
-            local files
-            if token then
-                files = fetchProjectFiles(token, remote.id)
-            end
-            if not files or (not files.ok and files.reason == "token_expired") then
-                -- kein/abgelaufenes Token: genau ein (Re-)Login (wie Upload T022)
-                local uid, pin = currentCredentials()
-                local auth = ensurePairedAndLoggedIn(uid, pin)
-                if not auth.ok then
-                    return { ok = false, reason = auth.reason }
-                end
-                files = fetchProjectFiles(auth.sessionToken, remote.id)
-            end
+            -- Spec 017: Token vom Picker bzw. aus dem Cache, sonst Login;
+            -- 401 -> genau ein (Re-)Login (wie Upload T022)
+            local uid, pin = currentCredentials()
+            local files = withSession(uid, pin, function(t)
+                return fetchProjectFiles(t, remote.id)
+            end, token)
             if not files.ok then
                 return files
             end
@@ -1462,7 +1807,7 @@ local function startProjectDownload(remote, token, label)
             logSync("download: failed (%s)", tostring(result.reason))
             showDownloadError(result.reason)
         end
-    end, key)
+    end, key, "download")
 end
 
 -- A in der Liste: markierten Eintrag laden (FR-007); Liste schliesst sofort
@@ -1594,7 +1939,7 @@ function SyncService:devTestLogin()
         st.pin = SyncService:generatePin()
         SyncService:saveState(st)
     end
-    logSync("dev[1]: TEST login only (uid=%s)", uid)
+    logSync("dev[1]: TEST login only (uid=%s)", maskUid(uid))
     runOperation("Sync", "Logging in...", function()
         return coroutine.create(function() return login(uid, st.pin) end)
     end, function(result)
@@ -1614,7 +1959,7 @@ function SyncService:devTestPair()
         st.pin = SyncService:generatePin()
         SyncService:saveState(st)
     end
-    logSync("dev[2]: TEST pair only (uid=%s)", uid)
+    logSync("dev[2]: TEST pair only (uid=%s)", maskUid(uid))
     runOperation("Sync", "Registering...", function()
         return coroutine.create(function() return pair(uid, st.pin) end)
     end, function(result)
@@ -1642,8 +1987,9 @@ function SyncService:devDumpState()
     local st = SyncService:getState()
     logSync(
         -- Spec 014 FR-010: die PIN NIE ins Log, nur ob eine gesetzt ist
+        -- Spec 017 FR-011: UID nur maskiert
         "dev[4]: state uid=%s pin=%s paired=%s pendingUpload=%s",
-        tostring(st.uid), st.pin and "set" or "nil", tostring(st.paired == true),
+        maskUid(st.uid), st.pin and "set" or "nil", tostring(st.paired == true),
         (st.pendingUpload and st.pendingUpload.imageId) or "nil"
     )
 end
@@ -1681,6 +2027,7 @@ function SyncService:devResetPairing()
     end
     SyncService:saveState({})
     SyncService:clearRemoteCache()
+    session = nil   -- Spec 017: Token gehoert zur alten UID
     logSync("dev[0]: local pairing state cleared - next sync generates a fresh uid/pin")
 end
 

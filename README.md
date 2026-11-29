@@ -43,6 +43,13 @@ a short hint. Once linked, the selection screen shows your **device ID**
 them) and marks local images as *not uploaded*, *changed* or *newer on
 server*. System menu → **sync code** shows the QR code, ID and PIN any time.
 
+Sync is **faster** since build 46: the device keeps its server session in
+memory (up to 25 minutes) instead of logging in before every transfer, sends
+all requests of one transfer over a single keep-alive connection and switches
+Wi-Fi on as soon as you enter the selection screen. Every request and every
+transfer writes one `SYNC-HTTP` / `SYNC-TIMING` line to the console (no PIN,
+token or full device ID), so timings can be shared.
+
 **Tilemap view** (editor → frame view → tilemap: hold B and crank backward
 each time): all tiles of an image as a numbered grid. Mark a tile with **A**
 and move it with the D-pad or crank; every frame and layer is renumbered so

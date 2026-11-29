@@ -5,7 +5,7 @@ komplette Tastenbelegung (inkl. der tastenlosen **Schüttelgeste**) und die
 Einträge im Playdate-Systemmenü („Kontextmenü", erreichbar über die
 ⊞-Menütaste).
 
-Stand: `Source/pdxinfo` buildNumber 45 · bis Spec 014 (Geräte-ID, Sync-Code, Sync im Hintergrund) enthalten.
+Stand: `Source/pdxinfo` buildNumber 46 · bis Spec 017 (Sync beschleunigen: Token-Cache, eine Verbindung je Vorgang, WLAN vorwärmen, Messzeilen) enthalten.
 
 ---
 
@@ -195,6 +195,20 @@ aufrufen (Spec 014).
 
 Ein Download ersetzt nie das gerade im Editor offene Bild (dann entsteht eine
 Kopie).
+
+### Schneller Sync und Messzeilen (Spec 017)
+
+- Das Gerät merkt sich die Anmeldung beim Server bis zu 25 Minuten (nur im
+  Speicher, nach einem Neustart neu). Folgende Uploads, Downloads und Abgleiche
+  sparen sich den Login; alle Anfragen eines Vorgangs laufen über eine
+  Verbindung. Bedienung und Hinweise bleiben gleich.
+- Ist das Gerät verknüpft, schaltet das Betreten des Auswahlscreens das WLAN
+  schon im Hintergrund ein (kein Dialog, keine Wartezeit).
+- **Messzeilen** in der Konsole (Simulator: *Window → Console*; Gerät per USB
+  am Rechner mit offenem Simulator, die Zeilen erscheinen blau): alle Zeilen,
+  die mit `SYNC-` beginnen — `SYNC-HTTP` je Anfrage, `SYNC-TIMING` je Vorgang.
+  Sie enthalten weder PIN noch Anmelde-Token noch die volle ID und dürfen
+  weitergeschickt werden. Format: `specs/017-sync-beschleunigen/contracts/sync-timing.md`.
 
 ### Steuerung
 
