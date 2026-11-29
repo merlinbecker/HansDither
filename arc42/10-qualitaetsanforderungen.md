@@ -208,3 +208,15 @@
 - Reaktion: `playdate.datastore.readImage` liest es; der Lader validiert vor dem Index-Eintrag.
 - Metrik: PHP-Round-Trip gegen `PdiParser` (CI); Gerätetest Q5–Q7.
 
+## 10.7 Ergaenzende Qualitaetsszenarien (Spec 013 — Tile-Nummern)
+
+### QS-30 Datenintegritaet: Umordnen veraendert das Bild nicht
+
+- Stimulus: beliebige Folge von Verschiebe-Schritten in der Tilemap-Ansicht bei einem Bild mit mehreren Frames und Ebenen.
+- Reaktion: jede Zelle jedes Frames und jeder Ebene zeigt pixelgleich dasselbe Bild; nach Speichern und Laden tragen alle Tiles dieselben Nummern.
+- Nachweis: Headless-Abschnitte „Spec 013“ (Zellbild-Vergleich, Save-Round-Trip), Backend-Test „Sheet-Reihenfolge“.
+
+### QS-31 Bedienklarheit: dieselbe Nummer ueberall
+
+- Stimulus: Nutzer liest die Nummer eines Tiles in Tilemap-Ansicht, Pause-Bild, Picker und Pipette.
+- Reaktion: ueberall dieselbe Zahl; sie entspricht dem Index in `frames.json` nach dem Speichern.

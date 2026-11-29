@@ -283,3 +283,9 @@ Bewegung haelt, wenn der Room schon offen ist, wird die Verlassen-Geste
 gehaltenem B auf 0 zurueckgesetzt wird. Das gleiche Muster (Arming-Boolean
 statt Vorzeichen-Heuristik) ist die Vorlage fuer kuenftige symmetrische
 Kurbel-Gesten.
+
+## 8.12 Tile-Nummerierungskonzept (Spec 013, AD-056/058)
+
+- **Eine Nummer fuer alles**: Jede Anzeige einer Tile-Nummer geht ueber `TileOrder.numberMap(TileOrder.canonicalList(imageData))` (EditorRoom: `tileNumber`, Picker-Cache `pickerNumbers`). Interne Indizes erscheinen nie in der UI.
+- **Invarianten**: Tile 1 = weiss, Tile 2 = schwarz, nie umgeordnet oder in place ueberschrieben. Jede Aenderung der Reihenfolge ist ein vollstaendiger Index-Tausch (Bild bleibt gleich). Neue Tiles werden hinten angehaengt; unbenutzte fallen beim Speichern weg (Nummern dahinter ruecken sofort sichtbar auf).
+- **Undo**: Eintragsart `tileOrder` (Liste von Tauschen), immer anwendbar; aeltere Eintraege werden wegen LIFO nicht umnummeriert. `UndoHistory:referencesTile` schuetzt Snapshots geloeschter Frames vor dem Nummernerhalt beim Commit.

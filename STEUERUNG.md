@@ -5,7 +5,7 @@ komplette Tastenbelegung (inkl. der tastenlosen **Schüttelgeste**) und die
 Einträge im Playdate-Systemmenü („Kontextmenü", erreichbar über die
 ⊞-Menütaste).
 
-Stand: `Source/pdxinfo` buildNumber 32 · Spec 011 (Schüttel-Undo) enthalten.
+Stand: `Source/pdxinfo` buildNumber 44 · bis Spec 013 (Tilemap-Ansicht, Tile-Nummern) enthalten.
 
 ---
 
@@ -23,8 +23,14 @@ TitleRoom ──A──▶ SelectionRoom ──A auf Bild──▶ EditorRoom  (
                                      vor                ▼  │
                                                   PixelRoom  (Pixel View)
 
-EditorRoom ──B halten + Kurbel zurück──▶ FrameManagementView ──B loslassen──▶ EditorRoom
+EditorRoom ──B halten + Kurbel zurück──▶ FrameManagementView ──B halten + Kurbel zurück──▶ TilemapView
+     ▲                                        │      ▲                                           │
+     └────────── B halten + Kurbel vor ───────┘      └──────────── B halten + Kurbel vor ─────────┘
 ```
+
+Frame-Verwaltung und Tilemap-Ansicht reagieren auf die Kurbel-Geste erst,
+nachdem B seit dem Betreten **einmal losgelassen** wurde – der Nachlauf der
+Eintrittsgeste schiebt einen also nicht gleich zwei Ansichten weiter.
 
 - **TitleRoom** ist eine Einbahnstraße – nur vorwärts.
 - **SelectionRoom** ist die Basis-Ebene: B führt dort *nicht* zurück.
@@ -44,7 +50,17 @@ Die Slots sind unten je Room aufgeführt.
 ### Pause-Bild
 Wird die ⊞-Taste in Tile-/Zoom-/Pixel-View gedrückt, zeigt die rechte
 Menühälfte automatisch ein generiertes Übersichtsbild: Anzahl referenzierter
-Kacheln, Frame-Anzahl und eine Vorschau der ersten bis zu 120 Kacheln.
+Kacheln, Frame-Anzahl und die ersten bis zu 30 Kacheln **mit ihrer Nummer**
+darunter (Spec 013). Das gilt auch in Frame-Verwaltung und Tilemap-Ansicht.
+
+### Tile-Nummern
+Jede Kachel hat eine Nummer: 1 = Weiß, 2 = Schwarz (fest), danach alle im
+Bild verwendeten Kacheln in ihrer Reihenfolge. Es ist genau die Nummer, die
+die Kachel nach dem Speichern in der Datei hat. Tilemap-Ansicht, Pause-Bild,
+Tile-Picker („Tile N") und Pipette („Tile N picked") zeigen dieselbe Nummer.
+Neue Kacheln kommen ans Ende; eine Kachel, die nirgends mehr vorkommt,
+verschwindet, und die Nummern dahinter rücken auf. Wird eine Kachel, die nur
+an einer Stelle vorkommt, im Zoom bearbeitet, behält sie ihre Nummer.
 
 ### „Dirty-Flag"-Rendering
 Alle Räume zeichnen nur nach einer Zustandsänderung neu; der letzte
@@ -79,6 +95,7 @@ Hardware feinjustiert.
 | **Zoom View** (ZoomRoom) | aktiv – bei „(A) Ja" wird committet und in den Tile View gewechselt |
 | **Pixel View** (PixelRoom) | aktiv – bei „(A) Ja" wird committet und in den Tile View gewechselt |
 | **FrameManagementView** | **inaktiv** (B ist durch die Halte-Eintrittsgeste belegt); ein hier gelöschter Frame ist trotzdem rücknehmbar, sobald man zurück im Tile View ist |
+| **TilemapView** | **inaktiv** (wie Frame-Verwaltung); eine Tile-Umordnung ist im Tile View rücknehmbar |
 | Title- / SelectionRoom | inaktiv |
 
 Während eines Lade- oder Speichervorgangs im Editor ist die Geste ebenfalls
@@ -106,9 +123,10 @@ gesperrt.
 | Operation | ausgelöst in / durch |
 |---|---|
 | **Clear Screen** | Tile View, Systemmenü „clear screen" |
-| **Frame löschen** | FrameManagementView, 2× A auf dem markierten Frame |
+| **Frame löschen** | FrameManagementView, Systemmenü „delete frame" + A |
 | **90°-Pixel-Rotation** | Pixel View, volle Kurbeldrehung ohne B |
 | **Pixel-Verschiebung** | Zoom View, B halten + D-Pad – **eine ganze B-Halte-Geste = ein Undo-Schritt** |
+| **Tile-Umordnung** | Tilemap-Ansicht – **ein Markier-Vorgang (A … A) = ein Undo-Schritt**, Dialog „Undo Tile-Umordnung?" |
 
 Normales Malen einzelner Pixel oder Kacheln wird **nicht** erfasst. Der
 Verlauf hält nur die letzten 3 dieser Operationen (die vierte verdrängt die
@@ -322,32 +340,60 @@ zurück in den Zoom View committen, Rotation per Schütteln zurücknehmen.
 
 ## 6. FrameManagementView – Frame-Verwaltung
 
-**Zweck:** Liste **aller** Animationsframes. Frames neu anordnen und löschen,
-damit die Animation steuerbar bleibt. **Keine** Ebenen-Verwaltung – Ebenen
+**Zweck:** Raster **aller** Animationsframes als Vorschaubilder. Frames neu
+anordnen, löschen und duplizieren. **Keine** Ebenen-Verwaltung – Ebenen
 sind eine feste 3er-Struktur pro Frame.
 
-**Erreichbar aus:** Tile View, **B halten + Kurbel rückwärts**.
-
-**Was man tun kann:** einen Frame markieren, den markierten Frame verschieben,
-den markierten Frame löschen (mindestens 1 Frame bleibt), zurück in den Tile
-View.
+**Erreichbar aus:** Tile View, **B halten + Kurbel rückwärts**; aus der
+Tilemap-Ansicht mit **B halten + Kurbel vorwärts**.
 
 ### Steuerung
 
 | Eingabe | Wirkung |
 |---|---|
-| **D-Pad hoch / runter** | Listen-Cursor bewegen (hebt eine bestehende Markierung auf) |
-| **A** auf unmarkiertem Frame | diesen Frame markieren |
-| **A** auf dem markierten Frame | markierten Frame **löschen** (abgelehnt, wenn nur noch 1 Frame übrig ist) – der zweite A-Druck ist die Zwei-Schritt-Bestätigung |
-| **D-Pad links / rechts** | markierten Frame eine Position früher / später (an den Enden geklemmt; Cursor und Markierung folgen) |
-| **B loslassen** | zurück in den Tile View (`currentFrame` wird in die evtl. kürzere/umsortierte Sequenz geklemmt) |
+| **D-Pad** | Raster-Cursor bewegen (hebt eine Markierung auf) |
+| **A** | Frame unter dem Cursor markieren / Markierung aufheben (löscht nie) |
+| **D-Pad** bei markiertem Frame | Frame verschieben (links/rechts = ±1, hoch/runter = eine Rasterzeile; an den Enden geklemmt) |
+| **B halten + Kurbel vorwärts** | zurück in den Tile View (erst nach einem B-Loslassen seit dem Betreten) |
+| **B halten + Kurbel rückwärts** | weiter in die **Tilemap-Ansicht** (erst nach einem B-Loslassen seit dem Betreten) |
 
 Ein hier gelöschter Frame ist per **Schütteln im Tile View** wieder
-herstellbar – die Geste selbst ist in dieser Ansicht inaktiv (B ist durch die
-Halte-Eintrittsgeste belegt).
+herstellbar.
 
 ### Systemmenü
-Keine eigenen Einträge – das Menü ist in der Frame-Verwaltung leer.
+- **delete frame** – Cursor-Frame löschen, mit A/B-Bestätigung (nicht beim letzten Frame)
+- **duplicate frame** – Kopie direkt dahinter (nicht bei 12 Frames)
+
+---
+
+## 7. TilemapView – Tilemap-Ansicht (Spec 013)
+
+**Zweck:** alle Kacheln des Bildes als **nummeriertes Raster** sehen und ihre
+Reihenfolge (= ihre Nummern) festlegen. Das Bild selbst ändert sich beim
+Umordnen nicht: alle Frames und Ebenen werden automatisch umnummeriert.
+
+**Erreichbar aus:** Frame-Verwaltung, **B halten + Kurbel rückwärts**.
+
+**Anzeige:** 8 Kacheln pro Zeile, doppelt vergrößert, Nummer darunter;
+Kopfzeile mit der Anzahl. Bei vielen Kacheln scrollt das Raster mit dem Cursor.
+
+### Steuerung
+
+| Eingabe | ohne Markierung | mit Markierung |
+|---|---|---|
+| **D-Pad links / rechts** | Cursor ±1 in der Zeile | Kachel eine Position früher / später |
+| **D-Pad hoch / runter** | Cursor eine Zeile | Kachel 8 Positionen früher / später (an den Enden gestoppt) |
+| **Kurbel ohne B** (je 30°) | Cursor ±1 | Kachel ±1 |
+| **A** | Kachel markieren (bei 1 und 2: Hinweis „Tile 1 + 2 are fixed") | Markierung aufheben |
+| **B halten + Kurbel vorwärts** | zurück in die Frame-Verwaltung (erst nach einem B-Loslassen seit dem Betreten) | dito, die Markierung endet |
+
+Verschieben heißt **Einfügen**: die übersprungenen Kacheln rücken um eine
+Position nach. Kachel 1 (Weiß) und 2 (Schwarz) bleiben fest; nichts lässt sich
+vor Position 3 schieben. Die neue Reihenfolge bleibt beim Speichern erhalten.
+Rückgängig: im Tile View schütteln („Undo Tile-Umordnung?").
+
+### Systemmenü
+Keine eigenen Einträge (die Einträge der Frame-Verwaltung sind hier aus).
 
 ---
 
@@ -363,6 +409,8 @@ Keine eigenen Einträge – das Menü ist in der Frame-Verwaltung leer.
 | … aus dem Pixel View heraus | **B halten + Kurbel rückwärts** |
 | … aus dem Zoom View in den Tile View | **B halten + Kurbel rückwärts** |
 | … in die Frame-Verwaltung | Tile View: **B halten + Kurbel rückwärts** |
+| … in die Tilemap-Ansicht | Frame-Verwaltung: **B halten + Kurbel rückwärts** |
+| … Kacheln umnummerieren | Tilemap-Ansicht: **A**, dann **D-Pad/Kurbel**, wieder **A** |
 | … einen neuen Frame anlegen | Tile View: **B halten + rechts** am letzten Frame |
 | … die Ebene wechseln | Tile View: **B halten + hoch/runter** |
 | … eine Kachel als Pinsel wählen | Tile View: **B kurz** (Pipette) oder **Kurbel ohne B** (Picker) |

@@ -126,3 +126,11 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
 | T-B4 | **Idee: Deployment per CI** (manuell ausgeloester Workflow, Secrets im GitHub-Environment, gleiche Schritte wie `deploy.sh`) | Heute deployt der Nutzer von Hand | Bewusst nicht umgesetzt (Schreibzugriff auf Produktion + Zugangsdaten); bei Bedarf eigene Spec | **Idee** |
 | T-B5 | `pdc`-Build nicht in der CI | Syntaxfehler, die nur `pdc` meldet, bleiben bis zum lokalen Build unentdeckt | Standard-Lua-Syntax (Constitution V) + Lua 5.4 in der CI faengt das Meiste ab | **Akzeptiert** |
 
+## 11.10 Spec 013 — Tilemap-Ansicht und Tile-Nummern
+
+| ID | Risiko / Schuld | Auswirkung | Gegenmassnahme | Status |
+|---|---|---|---|---|
+| R-40 | Ein in keinem Frame mehr verwendetes Tile faellt weg, die Nummern dahinter ruecken auf | Bei Tilemaps mit festen Nummern verschiebt sich die Bedeutung, wenn ein Tile voruebergehend nicht im Bild vorkommt | Sofort sichtbar (Nummern nehmen den Speicherstand vorweg); spaeteres Feature „Tileset-Frame“ oder fixierte Tiles | **Offen (Folge-Spec)** |
+| R-41 | Pixel-Verschiebung (B + Pfeil im Zoom) legt neue Tiles am Ende an | verschobene Tiles bekommen neue Nummern | Bewusst (Inhalt wandert zwischen Zellen); Nummern danach in der Tilemap-Ansicht zurueckschiebbar | **Akzeptiert** |
+| R-42 | Kein Gerätetest auf dem Bau-Server (Gridview-Zeichnung, Lesbarkeit der Nummern, Performance) | Darstellungsdetails erst beim Nutzer sichtbar | Nur bereits genutzte SDK-APIs; Checkliste `specs/013-…/quickstart.md` | **Offen (Nutzer)** |
+| T-13 | Pause-Bild zeigt nur noch 30 statt 120 Tiles | weniger Ueberblick in der Pause | Tilemap-Ansicht zeigt alle; bei Bedarf kleinere Schrift als Asset | **Akzeptiert** |

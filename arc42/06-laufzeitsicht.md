@@ -690,3 +690,15 @@ Fehlerpfade: Netzwerk/429/Pairing wie Upload (6.8); 401 beim Dateiabruf -> genau
 5. Server: Token/UID -> `validatePngUpload` (≤ 300 KB, PNG-Signatur, finfo `image/png`, `getimagesize` 400x240) -> `decodeToRows` (Luminanz < 128 -> schwarz) -> `UploadHandler::persistImport`: Transaktion + Row-Lock, freie ID (`name`, `name-2`, …), Limit 12 -> `TileSlicer` + `PdiEncoder` schreiben `uploads/<uid>/<id>.pdi|.json` -> Commit -> `201 {client_image_id, tile_count, hash}`.
 6. Browser leitet auf `/images?...&import=ok`; auf dem Geraet holt 6.19 das Bild.
 
+## 6.21 Szenario: Tile in der Tilemap-Ansicht verschieben (Spec 013, AD-056/057)
+
+1. Tile View → B + Kurbel rueckwaerts → FrameManagementView; B loslassen, erneut B + Kurbel rueckwaerts → `FrameManagementView:update` (Akkumulator ≤ −4, armiert) → `TilemapView:setImageData` + `switchRoom(TilemapView)`.
+2. `TilemapView:entered` baut `TileOrder.canonicalList` (Rang = Nummer), Gridview, leert das Systemmenue.
+3. A auf Nummer p > 2 → markiert. D-Pad links → `EditorRoom:swapTiles(list[p], list[p-1])` → `TileOrder.swapRaw` (Imagetable, Ebenen, Cache, hashIndex), `activeTile` nachgezogen, Picker-Cache invalidiert; beim ersten Schritt Push eines `tileOrder`-Undo-Eintrags, weitere Schritte haengen an.
+4. A → Markierung weg, `endTileReorderRun`. B + Kurbel vorwaerts (armiert) → FrameManagementView → Tile View: Bild unveraendert, Nummern neu.
+5. „save + exit“ → `pruneUnusedTilesLayered` behaelt {1, 2} ∪ verwendete Indizes **aufsteigend** → gespeicherte Indizes = angezeigte Nummern.
+6. Schuetteln in Tile/Zoom/Pixel View → „Undo Tile-Umordnung?“ → A → Tausche in umgekehrter Reihenfolge.
+
+## 6.22 Szenario: Zoom-Commit mit Nummernerhalt (Spec 013, AD-058)
+
+`ZoomRoom` → `EditorRoom:applyTileEdits` → je Zelle `placeImage`: (1) Hash + Pixelvergleich findet vorhandenes Tile → dessen Index; (2) sonst `isSoleReference(old)` (alle Ebenen aller Frames, Composite-Cache, `UndoHistory:referencesTile`) → `imagetable:setImage(old, neu)`, `hashIndex` nachziehen → Index bleibt; (3) sonst `registerTile` → hinten anhaengen. Danach `recompositeCell` wie bisher.

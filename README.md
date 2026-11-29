@@ -35,6 +35,12 @@ can also **import your own photo**: pick a 5:3 crop, choose a dithering method
 (Floyd–Steinberg, Atkinson, Bayer, threshold) with live preview, save — then
 download it on the Playdate and refine it.
 
+**Tilemap view** (editor → frame view → tilemap: hold B and crank backward
+each time): all tiles of an image as a numbered grid. Mark a tile with **A**
+and move it with the D-pad or crank; every frame and layer is renumbered so
+the picture stays the same, and the order survives saving. The pause screen,
+the tile picker and the pipette show the same tile numbers.
+
 Third-party: [Cropper.js](https://github.com/fengyuanchen/cropperjs) 1.6.2 (MIT)
 in `backend/assets/vendor/`.
 

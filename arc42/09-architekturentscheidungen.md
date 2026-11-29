@@ -322,3 +322,24 @@
 - Entscheidung: `Validation::validateFramesJsonSchema` akzeptiert v1.1 (1–3 Ebenen, Position 0 nur oben; Dekodierung assoziativ), `FrameComposer` komponiert Ebenen inkl. PDI-Alpha fuer PNG/GIF.
 - Begruendung: Seit Spec 010 schreibt das Geraet v1.1; das Backend lehnte diese Uploads mit 400 ab.
 - Konsequenz: Kap. 11 T-B1 erledigt; PHP-Tests fuer v1.0/v1.1.
+
+## 9.45 AD-056: Tile-Nummer = Rang in der kanonischen Reihe, Umordnen per Index-Tausch (Spec 013)
+
+- Status: umgesetzt (Spec 013)
+- Entscheidung: Sichtbare Tile-Nummer = Rang in `{1, 2} ∪ verwendete Tiles` (aufsteigend nach internem Index, `TileOrder.canonicalList`) = Index nach dem naechsten Speichern; ueberall gleich (Tilemap-Ansicht, Pause, Picker, Pipette). Umordnen tauscht zwei interne Indizes vollstaendig (`TileOrder.swapRaw`: Imagetable, alle Ebenen aller Frames, Composite-Cache, `hashIndex`, Pipetten-Auswahl). Tile 1/2 fest. Kein neues Format; die Speicherbereinigung erhaelt die Reihenfolge. Undo: ein Markier-Vorgang = ein `tileOrder`-Eintrag.
+- Begruendung: Bijektion auf den Verweisen → Bild pixelgleich; kein Leser muss etwas Neues lernen (Constitution II); interne Indizes springen beim Speichern.
+- Konsequenz: Umordnen aendert den Sync-Hash (gewollt, loest die Spec-012-Annahme ab); Picker-Labels zeigen Nummern statt interner Indizes. Details in [ADR-056](adr/ADR-056-Tile-Nummer-und-Umordnen-per-Index-Tausch.md).
+
+## 9.46 AD-057: Tilemap-Ansicht als dritte Stufe der B+Kurbel-Kette (Spec 013)
+
+- Status: umgesetzt (Spec 013)
+- Entscheidung: Frame-Verwaltung + B + Kurbel rueckwaerts (armiert) → `TilemapView`, zurueck mit B + Kurbel vorwaerts (armiert). `playdate.ui.gridview`, 8 Spalten, Tiles 2x per `drawScaled`, Nummer in der Systemschrift; Bedienung wie die Frame-Verwaltung plus Kurbel ohne B (30°/Schritt). Systemmenue dort leer. Pause-Bild (jetzt 6 x 5 Tiles mit Nummer) und Speichern beim Beenden auch in Frame-Verwaltung/Tilemap.
+- Begruendung: gleiche Metapher wie die Zoomkette, keine neue Geste, bewaehrtes Widget/Bedienmuster (Constitution I/IV).
+- Konsequenz: Schuettel-Undo fuer das Umordnen erst in Tile/Zoom/Pixel View. Details in [ADR-057](adr/ADR-057-Tilemap-Ansicht-in-der-Kurbelkette.md).
+
+## 9.47 AD-058: Zoom-Commit behaelt die Nummer eines nur einmal verwendeten Tiles (Spec 013)
+
+- Status: umgesetzt (Spec 013)
+- Entscheidung: Commit-Reihenfolge je Zelle: Dedup → sonst, wenn das bisherige Tile (> 2) im ganzen Bild nur an dieser Zelle vorkommt (Ebenen, Composite-Cache, Snapshots geloeschter Frames), neuer Inhalt unter seinem Index → sonst anhaengen. Gilt auch fuer das Rotation-Undo.
+- Begruendung: Sonst aendert jede Korrektur eines Einzel-Tiles dessen Nummer und verschiebt alle spaeteren.
+- Konsequenz: Pixel-Verschiebung legt weiter neue Tiles an (R-41). Details in [ADR-058](adr/ADR-058-Nummernerhalt-beim-Zoom-Commit.md).

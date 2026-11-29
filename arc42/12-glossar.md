@@ -44,6 +44,15 @@
 | Import (Web) | Spec 012: Foto -> Ausschnitt 5:3 -> Dithering im Browser -> Server zerlegt in eindeutige Tiles und legt ein Projekt an (ADR-052). Loest `Tools/Importer` ab. |
 | Eindeutige Tiles (unique) | Deduplizierte 16x16-Tiles: jedes Muster nur einmal im Sheet, Positionen verweisen darauf (Constitution II). |
 
+## Spec 013
+
+| Begriff | Definition |
+|---|---|
+| Tile-Nummer | 1-basierte Position eines Tiles in der Tilemap; 1 = weiss, 2 = schwarz (fest), danach alle verwendeten Tiles. Gleich dem Index in `frames.json` nach dem Speichern. |
+| Kanonische Tile-Reihe | `{1, 2} ∪ verwendete Tiles`, aufsteigend nach internem Index (`TileOrder.canonicalList`). |
+| Tilemap-Ansicht | Room `TilemapView`: nummeriertes Raster aller Tiles, Umordnen per A + D-Pad/Kurbel. |
+| Umordnungs-Run | Ein Markier-Vorgang in der Tilemap-Ansicht = ein Undo-Eintrag `tileOrder`. |
+
 ## Historische Begriffe (Pulp-Aera, bis v0.2)
 
 | Begriff | Definition |

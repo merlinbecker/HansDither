@@ -172,3 +172,9 @@ Spezifikation: `specs/010-layer-management-with-transparency/` (Clarifications
 - **Import: Browser dithert, Server entscheidet:** Zuschnitt (Cropper.js) und Dithering laufen fuer die Live-Vorschau im Browser; Zerlegen in eindeutige 16x16-Tiles, PDI-Erzeugung und Speichern sind serverseitig verbindlich (ADR-052, ADR-053). Das alte Pulp-Tool `Tools/Importer` entfaellt (Constitution II).
 - **Testbarkeit ohne Datenbank:** Neue Backend-Logik als reine Klassen (`PdiEncoder`, `TileSlicer`, `FrameComposer`, `SyncApi`, `ImageImport`) mit von DB/HTTP entkoppelten Handlern; die CI (ADR-055) fuehrt Lua-, PHP- und JS-Tests aus.
 
+## 4.9 Tilemap-Ansicht, Tile-Nummern und Umordnen (Spec 013)
+
+- **Nummer = Bedeutung**: Die sichtbare Tile-Nummer ist der Index, den das Tile nach dem naechsten Speichern hat (Rang in `{1, 2} ∪ verwendete Tiles`, `TileOrder`). So zeigen Tilemap-Ansicht, Pause, Picker und Pipette schon waehrend der Sitzung die endgueltige Nummer (AD-056).
+- **Umordnen ohne Formataenderung**: Ein Schritt tauscht zwei interne Indizes ueberall; die bestehende, ordnungserhaltende Speicherbereinigung (Spec 009) schreibt die neue Reihenfolge ins `sheet.pdi`. Kein neues Feld in `frames.json`, Backend unveraendert.
+- **SDK-Nutzung**: `playdate.ui.gridview` (wie Frame-Verwaltung), `image:drawScaled` fuer 2x-Tiles, `imagetable:setImage` fuer den Tausch und den Nummernerhalt, Systemschrift fuer Nummern (keine eigene Schrift, AD-057).
+- **Nummernerhalt beim Bearbeiten**: Ein im Zoom geaendertes Einzel-Tile behaelt seinen Index (AD-058); Dedup bleibt vorrangig.

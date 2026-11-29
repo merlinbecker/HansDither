@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Implemented (Gerätetest durch den Nutzer ausstehend, siehe quickstart.md)
 
 **Input**: Diktat des Nutzers (wörtlich, leicht geglättet): „Es geht ja um Tiles. Ich hätte gerne, dass man auf dem Playdate seine Tilemap auch so sieht wie die Frames; vielleicht gibt es zusätzlich zur Frame-Anordnen-Sicht noch eine Tilemap-Anordnen-Sicht, in der man die Tilemap sieht. Wenn man auf Pause drückt, sieht man ja schon die Tiles. Ich hätte sie gerne nummeriert. Und in der Frame-Ansicht sollte man die einzelnen Tiles auch anordnen können, wenn man das möchte, sodass man sie sich positionieren kann. Wenn man ein Tile an eine andere Stelle schiebt, muss die Tilemap natürlich entsprechend geändert werden.“
 
