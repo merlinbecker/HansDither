@@ -161,13 +161,92 @@
         return rgba;
     }
 
+    /* ---- Spec 020: Ausschnitt größer als das Bild, Füllfläche ---- */
+
+    /** Nur 'white' | 'black'; alles andere gilt als Weiß (Standard). */
+    function normalizeFill(value) {
+        return value === 'black' ? 'black' : 'white';
+    }
+
+    /** Füllfarbe → Bit im Ergebnis (1 = weiß, 0 = schwarz). */
+    function fillBit(fill) {
+        return normalizeFill(fill) === 'black' ? 0 : 1;
+    }
+
+    /**
+     * Zentrierter Ausschnitt (Bildpixel) mit Seitenverhältnis aspect:
+     * 'contain' = ganzes Bild im Rahmen (Ausschnitt ≥ Bild, x/y ≤ 0),
+     * 'cover'   = Rahmen voll (Ausschnitt ≤ Bild).
+     */
+    function fitCrop(nw, nh, aspect, mode) {
+        var wide = nw / nh > aspect;
+        var width;
+        var height;
+        if ((mode === 'contain') === wide) {
+            width = nw;
+            height = nw / aspect;
+        } else {
+            height = nh;
+            width = nh * aspect;
+        }
+        return { x: (nw - width) / 2, y: (nh - height) / 2, width: width, height: height };
+    }
+
+    function clampInt(v, max) {
+        return v < 0 ? 0 : (v > max ? max : v);
+    }
+
+    /**
+     * Lage des Bildes (nw×nh) im Ergebnis (W×H) für einen Ausschnitt in
+     * Bildpixeln; x/y dürfen negativ, width/height größer als das Bild sein.
+     * dx/dy/dw/dh: Ziel-Rechteck für drawImage (Gleitkomma).
+     * [x0,x1)×[y0,y1): Pixel, deren Mitte im Bild liegt; der Rest ist Füllfläche.
+     */
+    function placement(crop, nw, nh, W, H) {
+        var sx = W / crop.width;
+        var sy = H / crop.height;
+        var dx = -crop.x * sx;
+        var dy = -crop.y * sy;
+        var dw = nw * sx;
+        var dh = nh * sy;
+        var x0 = clampInt(Math.ceil(dx - 0.5), W);
+        var x1 = clampInt(Math.ceil(dx + dw - 0.5), W);
+        var y0 = clampInt(Math.ceil(dy - 0.5), H);
+        var y1 = clampInt(Math.ceil(dy + dh - 0.5), H);
+        if (x1 < x0) { x1 = x0; }
+        if (y1 < y0) { y1 = y0; }
+        return { dx: dx, dy: dy, dw: dw, dh: dh, x0: x0, x1: x1, y0: y0, y1: y1 };
+    }
+
+    /**
+     * Setzt nach dem Dithern alle Pixel außerhalb des Bildbereichs hart auf
+     * das Füllbit — unabhängig von Verfahren, Helligkeit, Kontrast, Invertieren.
+     */
+    function applyFill(bits, width, height, place, bit) {
+        for (var y = 0; y < height; y++) {
+            var inRow = y >= place.y0 && y < place.y1;
+            for (var x = 0; x < width; x++) {
+                if (!inRow || x < place.x0 || x >= place.x1) {
+                    bits[y * width + x] = bit;
+                }
+            }
+        }
+        return bits;
+    }
+
     var api = {
         METHODS: ['floyd-steinberg', 'atkinson', 'bayer4', 'bayer8', 'threshold'],
+        FILLS: ['white', 'black'],
         BAYER8: BAYER8,
         toGray: toGray,
         dither: dither,
         countUniqueTiles: countUniqueTiles,
-        bitsToRgba: bitsToRgba
+        bitsToRgba: bitsToRgba,
+        normalizeFill: normalizeFill,
+        fillBit: fillBit,
+        fitCrop: fitCrop,
+        placement: placement,
+        applyFill: applyFill
     };
 
     if (typeof module !== 'undefined' && module.exports) {
