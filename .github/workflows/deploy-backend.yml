@@ -65,6 +65,7 @@ jobs:
           DB_NAME: ${{ secrets.DB_NAME }}
           DB_PORT: ${{ secrets.DB_PORT }}
           REMOTE_ROOT: ${{ secrets.REMOTE_ROOT }}
+          ALLOW_FTPS_ROOT: ${{ vars.ALLOW_FTPS_ROOT }}
         run: |
           umask 077
           {
@@ -78,6 +79,7 @@ jobs:
             printf 'DB_NAME=%q\n' "$DB_NAME"
             printf 'DB_PORT=%q\n' "${DB_PORT:-3306}"
             printf 'REMOTE_ROOT=%q\n' "$REMOTE_ROOT"
+            printf 'ALLOW_FTPS_ROOT=%q\n' "${ALLOW_FTPS_ROOT:-false}"
           } > .deploy.env
           ./deploy.sh
       - name: Sync-Endpunkt pruefen
