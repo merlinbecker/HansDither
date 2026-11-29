@@ -97,6 +97,10 @@ function SelectionRoom:entered()
     playdate.keyboard.keyboardWillHideCallback = nil
     SelectionRoom:setSelectedIndex(1)
 
+    -- Spec 017 FR-008: WLAN vorwaermen (nur verknuepft, gedrosselt; der
+    -- eigentliche setEnabled-Aufruf folgt im naechsten SyncService:tick())
+    SyncService:prewarmWifi()
+
     -- Spec 014 FR-013: Hintergrund-Abgleich beim Start (erstes Betreten) und
     -- bei jedem Betreten (gedrosselt). Blockiert nichts.
     SyncService:refreshRemote(false)

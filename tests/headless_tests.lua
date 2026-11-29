@@ -395,6 +395,10 @@ local function newMockHttpConnection(server, port, usessl, reason)
         setRequestCompleteCallback = function(self, fn) self.onComplete = fn end,
         setConnectionClosedCallback = function(self, fn) self.onClosed = fn end,
         setConnectTimeout = noop,
+        -- Spec 017: SDK http:setKeepAlive(flag) und http:getProgress()
+        keepAlive = false,
+        setKeepAlive = function(self, flag) self.keepAlive = flag end,
+        getProgress = function(self) return 0, 0 end,
         getResponseStatus = function(self) return self.status end,
         getBytesAvailable = function(self) return self.bytesAvailable or 0 end,
         read = function(self, n)
@@ -404,16 +408,23 @@ local function newMockHttpConnection(server, port, usessl, reason)
             return body
         end,
         getError = function(self) return self.errorMsg end,
-        close = noop,
+        closeCount = 0,
+        close = function(self) self.closeCount = self.closeCount + 1 end,
     })
     table.insert(mockConnections, conn)
     return conn
 end
 
+-- Spec 017: playdate.network.setEnabled(flag, callback) (WLAN vorwaermen);
+-- der Callback wird nicht sofort gerufen, Tests loesen ihn gezielt aus.
+mockWifiEnableCalls = {}   -- global: Limit lokaler Variablen im Haupt-Chunk
 playdate.network = strictTable("network", {
     http = strictTable("http", {
         new = newMockHttpConnection,
     }),
+    setEnabled = function(flag, callback)
+        table.insert(mockWifiEnableCalls, { flag = flag, callback = callback })
+    end,
 })
 
 -- Simuliert eine vollständige Server-Antwort auf der zuletzt erzeugten
@@ -660,6 +671,11 @@ dofile("Source/SyncService.lua")
 -- eigene HTTP-Jobs) fuer alle Alt-Tests aus; die Spec-014-Tests schalten ihn
 -- gezielt ein.
 SyncService.AUTO_REFRESH = false
+-- Spec 017: Token-Cache und keep-alive fuer die Alt-Tests aus (sie spielen
+-- jede Kette Request fuer Request mit eigener Verbindung durch, Verhalten
+-- wie Spec 014); die Spec-017-Tests schalten beides gezielt ein.
+SyncService.TOKEN_CACHE = false
+SyncService.KEEP_ALIVE = false
 -- Spec 006 US6: SelectionRoom laedt bei jeder Selektion (auch der ERSTEN, aus
 -- entered()->setSelectedIndex(1)) per ImageStoreCodec.newLoadOperation() die
 -- vollen Bilddaten nach — muss daher VOR SelectionRoom.lua verfuegbar sein
@@ -4962,6 +4978,415 @@ ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
 SyncService:clearRemoteCache()
 SyncService:saveState({})
 crankChangeValue = 0
+end)()
+
+-- ══════════════════════════════════════════════════════════════════════════════
+--  Spec 017: Token-Cache, Verbindungswiederverwendung, WLAN vorwaermen, Messzeilen
+-- ══════════════════════════════════════════════════════════════════════════════
+
+;(function()
+
+local UID17 = "pd-fedcba9876543210"
+local PIN17 = "8264"             -- wird NIE in eine Check-Meldung geschrieben
+local TOK1 = "tok-geheim-017a"   -- dito (FR-011)
+local TOK2 = "tok-geheim-017b"
+
+local function login200(tok)
+    simulateHttpResponse(200, '{"status":"success","session_token":"' .. tok
+        .. '","expires_at":"2026-11-29 12:30:00"}')
+end
+local function drain17()
+    for _ = 1, 40 do
+        if not SyncService:isBusy() then return end
+        simulateHttpResponse(0, "")
+        SyncService:tick()
+    end
+end
+local function closeModals17()
+    while SyncService:isModal() do SyncService:handleButton("B") end
+end
+local function linked17(extra)
+    local st = { uid = UID17, pin = PIN17, paired = true, crankUsed = true }
+    for k, v in pairs(extra or {}) do st[k] = v end
+    SyncService:saveState(st)
+end
+local function uploadFiles()
+    mockRawFiles["saves/bild1/sheet"] = "S17"
+    mockRawFiles["saves/bild1/frames.json"] = '{"frames":[]}'
+end
+-- Upload bis zum Ende durchspielen; loginTok = nil: kein Login erwartet
+local function runUpload(loginTok)
+    SyncService:startSync("bild1")
+    pump(1)
+    if loginTok then
+        login200(loginTok)
+        pump(1)
+    end
+    simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+    pump(3)
+end
+
+testIndex.images = { { id = "bild1", name = "bild1", frameCount = 1, lastEdited = 0 } }
+ImageStore.getIndex = function() return testIndex end
+ImageStore.isIdTaken = function(id)
+    for _, img in ipairs(testIndex.images) do if img.id == id then return true end end
+    return false
+end
+drain17()
+closeModals17()
+SyncService.AUTO_REFRESH = false
+SyncService.TOKEN_CACHE = true
+SyncService.KEEP_ALIVE = false
+SyncService:clearSession()
+SyncService:clearRemoteCache()
+uploadFiles()
+
+section("Spec 017: Hilfsfunktionen maskUid und shortPath (FR-011, ST-01)")
+check(SyncService.maskUid("pd-0123456789abcdef") == "..cdef", "UID nur mit den letzten 4 Zeichen")
+check(SyncService.maskUid(nil) == "nil", "fehlende UID")
+check(SyncService.shortPath("/sync/sheet/aaaaaaaa-0000-4000-8000-000000000142") == "/sync/sheet/aaaa..0142",
+    "UUID im Pfad gekuerzt")
+check(SyncService.shortPath("/login") == "/login" and SyncService.shortPath("/sync/images") == "/sync/images",
+    "kurze Pfade unveraendert")
+
+section("Spec 017: Token-Cache - zweiter Vorgang ohne Login (FR-001, FR-002)")
+linked17()
+SyncService:startSync("bild1")
+pump(1)
+check(lastConn().lastPath == "/login", "ohne gemerktes Token: zuerst Login")
+login200(TOK1)
+pump(1)
+check(lastConn().lastPath == "/upload" and lastConn().lastBody:find(TOK1, 1, true) ~= nil,
+    "Upload mit dem frischen Token")
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+check(not SyncService:isBusy() and SyncService:hasValidSession(), "Token gemerkt")
+check(SyncService:getLastTiming().login == "fresh" and SyncService:getLastTiming().requests == 2,
+    "Messung: login=fresh, 2 Requests")
+check(datastoreFiles["sync/state"] == nil or datastoreFiles["sync/state"].token == nil,
+    "Token nicht in sync/state")
+local conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+check(#mockConnections == conns17 + 1 and lastConn().lastPath == "/upload",
+    "zweiter Upload: kein /login, direkt /upload")
+check(lastConn().lastBody:find(TOK1, 1, true) ~= nil, "mit dem gemerkten Token")
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+check(SyncService:getLastTiming().login == "cached" and SyncService:getLastTiming().requests == 1,
+    "Messung: login=cached, 1 Request")
+check(SyncService:getTransientStatusMessage() == "Uploaded: bild1", "Hinweis wie bisher")
+
+section("Spec 017: Token laeuft nach 25 min ab (Spielzeit und Wanduhr)")
+mockTimeMs = mockTimeMs + SyncService.TOKEN_TTL_MS
+check(not SyncService:hasValidSession(), "nach TOKEN_TTL_MS Spielzeit ungueltig")
+runUpload(TOK1)
+check(SyncService:getLastTiming().login == "fresh", "abgelaufen: frischer Login")
+local realEpoch = playdate.getSecondsSinceEpoch
+playdate.getSecondsSinceEpoch = function() return realEpoch() + 26 * 60 end
+check(not SyncService:hasValidSession(), "26 min Wanduhr (Ruhezustand): ungueltig, obwohl Spielzeit kurz")
+runUpload(TOK2)
+check(SyncService:getLastTiming().login == "fresh", "nach Ruhezustand: frischer Login")
+playdate.getSecondsSinceEpoch = realEpoch
+SyncService:clearSession()
+runUpload(TOK1)
+
+section("Spec 017: Token gilt nur fuer seine UID")
+linked17({ uid = "pd-1111222233334444" })
+SyncService:startSync("bild1")
+pump(1)
+check(lastConn().lastPath == "/login", "andere UID: gemerktes Token wird nicht benutzt")
+login200(TOK2)
+pump(1)
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+linked17()
+SyncService:clearSession()
+runUpload(TOK1)
+
+section("Spec 017: 401 beim Upload mit gemerktem Token -> genau ein Re-Login (FR-004, T022)")
+check(SyncService:hasValidSession(), "Vorbedingung: Token gemerkt")
+conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+check(lastConn().lastPath == "/upload", "erst Upload mit gemerktem Token")
+simulateHttpResponse(401, "")
+pump(1)
+check(lastConn().lastPath == "/login", "401 -> frischer Login")
+login200(TOK2)
+pump(1)
+check(lastConn().lastPath == "/upload" and lastConn().lastBody:find(TOK2, 1, true) ~= nil,
+    "Upload wird mit dem neuen Token wiederholt")
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+check(#mockConnections == conns17 + 3, "genau 3 Requests (Upload, Login, Upload)")
+check(SyncService:getLastTiming().relogin == 1 and SyncService:getLastTiming().login == "fresh",
+    "Messung: relogin=1")
+check(SyncService:getTransientStatusMessage() == "Uploaded: bild1", "Erfolg nach dem Re-Login")
+
+section("Spec 017: zweites 401 beendet den Upload (kein dritter Versuch)")
+conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+simulateHttpResponse(401, "")
+pump(1)
+login200(TOK1)
+pump(1)
+simulateHttpResponse(401, "")
+pump(3)
+check(not SyncService:isBusy() and #mockConnections == conns17 + 3, "nach dem zweiten 401 Schluss")
+check(SyncService:getTransientStatusMessage() == "Upload failed", "Fehlermeldung wie bisher")
+SyncService:getTransientStatusMessage(); mockTimeMs = mockTimeMs + 10000; SyncService:getTransientStatusMessage()
+
+section("Spec 017: 401 bei der Liste -> genau ein Re-Login")
+SyncService:clearSession()
+runUpload(TOK1)
+SyncService:startDownload()
+pump(1)
+check(lastConn().lastPath == "/sync/images" and lastConn().lastHeaders["X-Session-Token"] == TOK1,
+    "Liste mit gemerktem Token, kein Login")
+simulateHttpResponse(401, "")
+pump(1)
+check(lastConn().lastPath == "/login", "401 -> Login")
+login200(TOK2)
+pump(1)
+check(lastConn().lastPath == "/sync/images" and lastConn().lastHeaders["X-Session-Token"] == TOK2,
+    "Liste mit neuem Token wiederholt")
+simulateHttpResponse(200, listJson({}))
+pump(3)
+check(SyncService:getTransientStatusMessage() == "Everything up to date", "Liste geladen")
+check(SyncService:getLastTiming().name == "list" and SyncService:getLastTiming().relogin == 1, "Messung list, relogin=1")
+
+section("Spec 017: ohne keep-alive eine Verbindung je Request (FR-007)")
+conns17 = #mockConnections
+SyncService:clearSession()
+runUpload(TOK1)
+check(#mockConnections == conns17 + 2 and not mockConnections[conns17 + 1].keepAlive,
+    "KEEP_ALIVE aus: 2 Verbindungen, kein setKeepAlive")
+check(mockConnections[conns17 + 1].closeCount == 1 and mockConnections[conns17 + 2].closeCount == 1,
+    "jede Verbindung nach ihrem Request geschlossen")
+
+section("Spec 017: keep-alive - Login und Upload auf einer Verbindung (FR-005)")
+SyncService.KEEP_ALIVE = true
+SyncService:clearSession()
+conns17 = #mockConnections
+local httpLines = {}
+local realPrint17 = print
+print = function(line) httpLines[#httpLines + 1] = tostring(line) end
+runUpload(TOK1)
+print = realPrint17
+local ka = mockConnections[conns17 + 1]
+check(#mockConnections == conns17 + 1, "nur ein http.new fuer Login + Upload")
+check(ka.keepAlive == true, "setKeepAlive(true) gesetzt")
+check(ka.lastPath == "/upload", "zweiter Request lief auf derselben Verbindung")
+check(ka.closeCount == 1, "am Ende (Queue leer) geschlossen")
+check(SyncService:getLastTiming().requests == 2 and SyncService:getLastTiming().connects == 1,
+    "Messung: requests=2 connects=1")
+local sawNew, sawReused = false, false
+for _, l in ipairs(httpLines) do
+    if l:match("^SYNC%-HTTP POST /login status=200 %d+ms %d+B conn=new$") then sawNew = true end
+    if l:match("^SYNC%-HTTP POST /upload status=201 %d+ms %d+B conn=reused$") then sawReused = true end
+end
+check(sawNew and sawReused, "SYNC-HTTP-Zeilen: Login conn=new, Upload conn=reused")
+
+section("Spec 017: keep-alive - Verbindung geht an den direkt folgenden Abgleich")
+SyncService.AUTO_REFRESH = true
+conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+local kb = lastConn()
+check(#mockConnections == conns17 + 1 and kb.lastPath == "/upload", "Upload mit gemerktem Token auf neuer Verbindung")
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(1)
+check(SyncService:isBusy() and kb.closeCount == 0, "Abgleich startet, Verbindung bleibt offen")
+pump(1)
+check(#mockConnections == conns17 + 1 and kb.lastPath == "/sync/images", "Abgleich nutzt dieselbe Verbindung")
+simulateHttpResponse(200, listJson({}))
+pump(3)
+check(not SyncService:isBusy() and kb.closeCount == 1, "danach geschlossen")
+check(SyncService:getLastTiming().name == "refresh" and SyncService:getLastTiming().connects == 0
+    and SyncService:getLastTiming().login == "cached", "Messung refresh: connects=0, login=cached")
+SyncService.AUTO_REFRESH = false
+
+section("Spec 017: Server schliesst die Verbindung -> naechster Request baut neu auf (FR-006)")
+SyncService:clearSession()
+conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+login200(TOK1)
+lastConn().onClosed()   -- Server schliesst nach der Antwort
+pump(1)
+check(#mockConnections == conns17 + 2 and lastConn().lastPath == "/upload", "Upload auf neuer Verbindung")
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+check(SyncService:getLastTiming().connects == 2 and SyncService:getLastTiming().ok == true,
+    "Messung: connects=2, ok")
+
+section("Spec 017: wiederverwendete Verbindung ohne Antwort -> einmal auf neuer wiederholt (FR-006)")
+SyncService:clearSession()
+conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+login200(TOK1)
+pump(1)
+local kc = lastConn()
+check(#mockConnections == conns17 + 1 and kc.lastPath == "/upload", "Upload auf der Login-Verbindung")
+simulateHttpResponse(0, "")
+pump(1)
+check(#mockConnections == conns17 + 2 and lastConn().lastPath == "/upload" and kc.closeCount == 1,
+    "Upload auf neuer Verbindung wiederholt, alte geschlossen")
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+check(SyncService:getTransientStatusMessage() == "Uploaded: bild1", "Upload erfolgreich")
+check(SyncService:getLastTiming().requests == 3, "Messung zaehlt den wiederholten Request")
+conns17 = #mockConnections
+SyncService:startSync("bild1")
+pump(1)
+simulateHttpResponse(0, "")   -- neue Verbindung ohne Antwort: kein weiterer Versuch
+pump(3)
+check(not SyncService:isBusy() and #mockConnections == conns17 + 1, "neue Verbindung ohne Antwort: kein Retry")
+check(SyncService:getState().pendingUpload ~= nil, "Netzwerkfehler wie bisher (pendingUpload)")
+check(SyncService:getLastTiming().ok == false, "Messung ok=false")
+linked17()
+
+section("Spec 017: Download eines Server-Projekts - 2 Requests, 1 Verbindung (SC-001)")
+SyncService:clearSession()
+runUpload(TOK1)
+conns17 = #mockConnections
+SyncService:downloadRemoteProject({ id = "komet", name = "komet", remote = {
+    id = "aaaaaaaa-0000-4000-8000-000000000171", client_image_id = "komet", name = "komet", hash = "h-k" } })
+pump(1)
+check(lastConn().lastPath == "/sync/sheet/aaaaaaaa-0000-4000-8000-000000000171", "direkt das Sheet, kein Login")
+simulateHttpResponse(200, "Playdate IMG" .. string.rep("\0", 40))
+pump(1)
+check(#mockConnections == conns17 + 1 and lastConn().lastPath:match("^/sync/frames/") ~= nil,
+    "Frames auf derselben Verbindung")
+simulateHttpResponse(200, framesJsonV11("komet"))
+pump(10)
+check(SyncService:findLocalEntry("komet") ~= nil, "Projekt angelegt")
+local lt = SyncService:getLastTiming()
+check(lt.name == "download" and lt.requests == 2 and lt.connects == 1 and lt.login == "cached",
+    "Messung download: requests=2 connects=1 login=cached")
+
+section("Spec 017: WLAN vorwaermen nur verknuepft, im tick, gedrosselt (FR-008)")
+SyncService:resetWifiPrewarm()
+local wifiBefore = #mockWifiEnableCalls
+SyncService:saveState({})
+check(SyncService:prewarmWifi() == false, "nicht verknuepft: kein Vorwaermen")
+SyncService:tick()
+check(#mockWifiEnableCalls == wifiBefore, "kein setEnabled ohne Verknuepfung")
+linked17()
+check(SyncService:prewarmWifi() == true and #mockWifiEnableCalls == wifiBefore, "verknuepft: vorgemerkt, noch kein Aufruf")
+SyncService:tick()
+check(#mockWifiEnableCalls == wifiBefore + 1 and mockWifiEnableCalls[#mockWifiEnableCalls].flag == true,
+    "im tick: setEnabled(true, callback)")
+check(SyncService:prewarmWifi() == false, "erneut innerhalb 20 s: gedrosselt")
+SyncService:clearSession()
+SyncService:startSync("bild1")
+pump(1)
+login200(TOK1)
+pump(1)
+simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+pump(3)
+check(SyncService:getLastTiming().wifi == "pending", "Callback noch offen: wifi=pending")
+mockTimeMs = mockTimeMs + 1500
+mockWifiEnableCalls[#mockWifiEnableCalls].callback(nil)
+runUpload(nil)
+check(SyncService:getLastTiming().wifi:match("^%d+ms$") ~= nil, "nach dem Callback: wifi=<ms>ms")
+mockTimeMs = mockTimeMs + 21000
+SyncService:resetWifiPrewarm()
+SelectionRoom:entered()
+SyncService:tick()
+check(#mockWifiEnableCalls == wifiBefore + 2, "Betreten des Auswahlscreens waermt vor")
+SyncService:resetWifiPrewarm()
+local lastNoWifi = nil
+runUpload(nil)
+lastNoWifi = SyncService:getLastTiming().wifi
+check(lastNoWifi == "off", "ohne Vorwaermen: wifi=off")
+
+section("Spec 017: SYNC-TIMING-Format und keine Geheimnisse im Log (FR-009 bis FR-011, SC-004)")
+do
+    local logged = {}
+    print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        logged[#logged + 1] = table.concat(parts, " ")
+    end
+    SyncService:clearSession()
+    linked17()
+    -- Upload mit Re-Pair (Login 400 -> /pair -> Login), dann gemerktes Token
+    SyncService:startSync("bild1")
+    pump(1); simulateHttpResponse(400, "")
+    pump(1); simulateHttpResponse(201, '{"status":"success"}')
+    pump(1); login200(TOK1)
+    pump(1); simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+    pump(3)
+    -- 401-Retry
+    SyncService:startSync("bild1")
+    pump(1); simulateHttpResponse(401, "")
+    pump(1); login200(TOK2)
+    pump(1); simulateHttpResponse(201, '{"status":"success","hash":"h17"}')
+    pump(3)
+    -- Liste, Abgleich, Download, Code-Screen, Dev-Trigger
+    SyncService:startDownload()
+    pump(1); simulateHttpResponse(200, listJson({}))
+    pump(3)
+    SyncService.AUTO_REFRESH = true
+    SyncService:clearRemoteCache()
+    SyncService:refreshRemote(true)
+    pump(1); simulateHttpResponse(200, listJson({}))
+    pump(3)
+    SyncService.AUTO_REFRESH = false
+    SyncService:downloadRemoteProject({ id = "nebel", name = "nebel", remote = {
+        id = "aaaaaaaa-0000-4000-8000-000000000172", client_image_id = "nebel", name = "nebel", hash = "h-n" } })
+    pump(1); simulateHttpResponse(200, "Playdate IMG" .. string.rep("\0", 40))
+    pump(1); simulateHttpResponse(200, framesJsonV11("nebel"))
+    pump(10)
+    SyncService:openSyncCode(); SyncService:draw(); SyncService:handleButton("B")
+    SyncService:devDumpState()
+    SyncService:devTestLogin()
+    pump(1); login200(TOK1)
+    pump(3)
+    SyncService:devTestPair()
+    pump(1); simulateHttpResponse(201, '{"status":"success"}')
+    pump(3)
+    print = realPrint17
+
+    local leaked, fullUid, masked = false, false, false
+    local httpCount, timingCount, timingOk, sheetShort = 0, 0, true, false
+    for _, line in ipairs(logged) do
+        if line:find(PIN17, 1, true) or line:find(TOK1, 1, true) or line:find(TOK2, 1, true) then leaked = true end
+        if line:find(UID17, 1, true) or line:find("fedcba98765432", 1, true) then fullUid = true end
+        if line:find("..3210", 1, true) then masked = true end
+        if line:match("^SYNC%-HTTP ") then
+            httpCount = httpCount + 1
+            if line:find("/sync/sheet/aaaa..0172", 1, true) then sheetShort = true end
+        end
+        if line:match("^SYNC%-TIMING ") then
+            timingCount = timingCount + 1
+            if not line:match("^SYNC%-TIMING %a+: total=%d+ms requests=%d+ connects=%d+ login=%a+ relogin=[01] wifi=%S+ ok=%a+$") then
+                timingOk = false
+            end
+        end
+    end
+    check(#logged > 0 and httpCount >= 13, "Sync-Pfade haben SYNC-HTTP-Zeilen geschrieben (Test greift)")
+    check(not leaked, "keine Log-Zeile enthaelt PIN oder Session-Token")
+    check(not fullUid, "keine Log-Zeile enthaelt die volle UID")
+    check(masked, "UID erscheint hoechstens maskiert (..xxxx)")
+    check(timingCount == 7 and timingOk, "je Vorgang genau eine SYNC-TIMING-Zeile im vereinbarten Format")
+    check(sheetShort, "Pfad-ID in SYNC-HTTP gekuerzt")
+    closeModals17()
+end
+
+-- Aufraeumen: Alt-Verhalten fuer evtl. spaetere Abschnitte
+drain17()
+SyncService.TOKEN_CACHE = false
+SyncService.KEEP_ALIVE = false
+SyncService:clearSession()
+SyncService:resetWifiPrewarm()
+ImageStore.getIndex, ImageStore.isIdTaken = realGetIndex, realIsIdTaken
+SyncService:clearRemoteCache()
+SyncService:saveState({})
 end)()
 
 -- ── Ergebnis ──────────────────────────────────────────────────────────────────
