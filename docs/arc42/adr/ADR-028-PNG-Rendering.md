@@ -152,6 +152,6 @@ Nach der Implementierung bestätigt sich die Entscheidung:
 
 ## Related
 - [ADR-025: PHP/MySQL auf all-inkl.com](ADR-025-PHP-MySQL-auf-all-inkl.md)
-- [renderer.php: Implementierung](renderer.php)
-- [contracts/backend-api.md: E-08 – PNG Download](contracts/backend-api.md#e-08-get-downloadpngid)
-- [research.md: R3 – PNG-Rendering](research.md#r3-png-rendering)
+- [renderer.php: Implementierung](../../../backend/includes/renderer.php)
+- [contracts/backend-api.md: E-08 – PNG Download](../../../specs/005-backend-service/contracts/backend-api.md#e-08-get-downloadpngid--png-datei-herunterladen)
+- [research.md: R3 – PNG-Rendering](../../../specs/005-backend-service/research.md#r3-png-rendering-aus-pdi--framesjson)
