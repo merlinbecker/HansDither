@@ -70,7 +70,7 @@ Als Entwickler bekomme ich eine rote CI, wenn ich Mermaid einchecke oder ein Dia
 - **FR-002**: `CLAUDE.md` und `AGENTS.md` mit Abschnitt „Diagramme“.
 - **FR-003**: `Tools/plantuml/` als Kopie aus Pocket Concierge mit Herkunft in `README.md` und `c4/VERSION`.
 - **FR-004**: CI „Docs“ (`.github/workflows/docs.yml`): rendert alle Diagramme lokal, prüft Größe und Mermaid-Verbot, führt die Tests von `pumldoc` aus. Kein fremder Online-Renderer.
-- **FR-005**: Alle 12 Mermaid-Diagramme als PlantUML (C4 bzw. Sequenz), verdichtet; danach 0 Mermaid im Repo.
+- **FR-005**: Alle 12 Mermaid-Diagramme als PlantUML (C4 bzw. Sequenz), verdichtet; danach 0 Mermaid im Repo. Umsetzung: 11 umgestellt, 1 doppeltes (Backend-Flussbild 5.4.2) entfällt; die 6 vorhandenen PlantUML-Blöcke nutzen jetzt die lokale C4-Kopie, das Klassendiagramm 5.3.3 wurde ein C4-Komponentendiagramm.
 - **FR-006**: arc42 liegt unter `docs/arc42/`; alle Pfade und Links im Repo zeigen dorthin.
 - **FR-007**: ADR-067 und AD-067 in Kap. 9; Kap. 2 bzw. 8 nennen die Doku-Regel, soweit betroffen.
 - **FR-008**: `PLANTUML_JAR=… python3 Tools/plantuml/pumldoc.py check --require-render` meldet 0 Fehler und 0 Mermaid.

@@ -19,7 +19,7 @@
 
 ## Phase D: Diagramme
 
-- [X] T007 Kap. 5: Raumkette (C4-Komponente) und Backend (C4-Container)
+- [X] T007 Kap. 5: Raumkette (C4-Komponente); Backend-Flussbild 5.4.2 entfaellt (doppelt zu C4 Ebene 3 in 5.4.1); vorhandene PlantUML auf lokale C4-Kopie, Klassendiagramm Undo (5.3.3) als C4-Komponente; Alias `title` (PlantUML-Schluesselwort) umbenannt
 - [X] T008 Kap. 6: 10 Sequenzen als PlantUML, verdichtet
 - [X] T009 Lokal: `pumldoc.py check --require-render` 0 Fehler, 0 Mermaid; `pytest -q Tools/plantuml`
 
