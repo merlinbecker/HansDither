@@ -48,3 +48,6 @@ backend/.htaccess
 backend/uploads/
 backend/storage/
 backend/logs/
+# Python-Caches (Tools/plantuml, Spec 021)
+__pycache__/
+.pytest_cache/
