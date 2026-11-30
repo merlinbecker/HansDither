@@ -72,7 +72,7 @@ Source/
 └── pdxinfo                 # buildNumber +1
 tests/headless_tests.lua    # neue Abschnitte Spec 013 + angepasste Picker-/Pause-Erwartungen
 backend/tests/run_tests.php # Test: Sheet-Reihenfolge bleibt beim Rendern erhalten
-arc42/…, arc42/adr/ADR-056…, ADR-057…, STEUERUNG.md, README.md
+docs/arc42/…, docs/arc42/adr/ADR-056…, ADR-057…, STEUERUNG.md, README.md
 ```
 
 **Structure Decision**: bestehende Single-Project-Struktur; neue Dateien folgen dem Room-/Modul-Muster aus Spec 010/011.

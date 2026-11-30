@@ -172,8 +172,8 @@ Source/
 ├── ZoomRoom.lua/PixelRoom.lua-Zoomkette  # UNVERÄNDERT (B+Crank-Pfad bleibt getCrankTicks(4))
 └── tests/headless_tests.lua  # GEÄNDERT: neue Testfälle für R1/R3/R7 und Pause-Tile-Zählung (R4)
 
-arc42/                    # Kap. 5, 6, 8, 9, 12 im Umsetzungsschnitt (siehe Constitution Check)
-arc42/adr/                # NEU: ADR-031 (Pause-Ansicht via setMenuImage), ADR-032 (Reset-Frame-Auslösung)
+docs/arc42/                    # Kap. 5, 6, 8, 9, 12 im Umsetzungsschnitt (siehe Constitution Check)
+docs/arc42/adr/                # NEU: ADR-031 (Pause-Ansicht via setMenuImage), ADR-032 (Reset-Frame-Auslösung)
 ```
 
 **Structure Decision**: Kein neuer Room, keine neue Datei — alle sechs User
@@ -207,7 +207,7 @@ Projektinhaber-Vorgabe entschieden, siehe Architecture Governance unten.
     Hintergrund: 3-Slot-Menü-Limit bereits ausgeschöpft, natives Menü kann
     keine eigene Grafik rendern; `setMenuImage` ist laut SDK-Doku exakt für
     diesen Zweck vorgesehen (research.md R4). Status: entschieden, zu
-    dokumentieren in `arc42/adr/ADR-031-Pause-Ansicht-setMenuImage.md`
+    dokumentieren in `docs/arc42/adr/ADR-031-Pause-Ansicht-setMenuImage.md`
     vor Implementierungs-Abschluss.
   - **AD-032** (NEU, **entschieden**): Auslöse-Mechanismus für "Reset
     Frame" — kein freier Menü-Slot, keine kollisionsfreie
@@ -218,7 +218,7 @@ Projektinhaber-Vorgabe entschieden, siehe Architecture Governance unten.
     Konsequenz: `deleteCurrentFrame()`/FR-008a (Spec 003) ist ab dieser
     Spec über kein Menü mehr erreichbar (Funktion bleibt im Code, verliert
     ihren Aufrufer). Status: entschieden, zu dokumentieren in
-    `arc42/adr/ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md` vor
+    `docs/arc42/adr/ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md` vor
     Implementierungs-Abschluss. Owner: Projektinhaber.
 - **Risiko-/Schulden-Review**: Neu zu beobachten — (1) Titelscreen-
   Lazy-Load könnte bei sehr schnellem Durchschalten der Auswahl mehrere

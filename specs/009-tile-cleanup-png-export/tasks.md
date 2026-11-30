@@ -357,7 +357,7 @@ ist jetzt ebenfalls verifiziert sicher.
 **Purpose**: Architektur-Evidenz, ADR- und arc42-Aktualisierung, die alle
 drei Stories gemeinsam betreffen (plan.md "Architecture Governance").
 
-- [X] T021 [P] `arc42/09-architekturentscheidungen.md` Abschnitt 9.5
+- [X] T021 [P] `docs/arc42/09-architekturentscheidungen.md` Abschnitt 9.5
   (AD-005 "Tile-Kompaktierung vor Save"): Status-Zeile von "umgesetzt" auf
   "umgesetzt (v0.2.x, Pulp-Ära); seit dem PDI-Umstieg (AD-017) als
   Platzhalter ohne Wirkung; mit Spec 009 erneut umgesetzt in
@@ -367,19 +367,19 @@ drei Stories gemeinsam betreffen (plan.md "Architecture Governance").
   Architecture Governance, research.md R1). Depends on T001-T002 (Code
   muss existieren, bevor die Doku ihn beschreibt).
 
-- [X] T022 [P] `arc42/09-architekturentscheidungen.md`: neuen Abschnitt
+- [X] T022 [P] `docs/arc42/09-architekturentscheidungen.md`: neuen Abschnitt
   "9.26 AD-038: Backend-Dateinamen aus `client_image_id` statt separatem
   Namensfeld" ergänzen — Inhalt aus plan.md AD-038 (research.md R3,
   Constitution IV). Depends on T005-T006.
 
-- [X] T023 [P] `arc42/05-bausteinsicht.md`: Baustein `ImageStoreCodec` um
+- [X] T023 [P] `docs/arc42/05-bausteinsicht.md`: Baustein `ImageStoreCodec` um
   die Bereinigungsphase (T001-T002) ergänzen; Backend-Bausteine
   `UploadHandler` (Pfadberechnung T005-T009), `Renderer`
   (`renderFrameToPng`/`renderTilemapToPng`, T011-T014) und `download.php`
   (Frame-/Tilemap-Routing, PDI-Entfernung, T015-T017) aktualisieren.
   Depends on T001-T017.
 
-- [X] T024 [P] `arc42/06-laufzeitsicht.md`: Save-Sequenz um die neue
+- [X] T024 [P] `docs/arc42/06-laufzeitsicht.md`: Save-Sequenz um die neue
   Bereinigungsphase ergänzen (T001-T002); Download-Sequenz um
   Frame-/Tilemap-Auswahl und den Wegfall der PDI-Route aktualisieren
   (T015-T017). Depends on T001-T017.
@@ -393,12 +393,12 @@ drei Stories gemeinsam betreffen (plan.md "Architecture Governance").
   Entfernen der PDI-Download-Route (T015) weiterhin zutrifft (interne
   PDI-Verarbeitung bleibt bestehen). Depends on T005-T006, T015.
 
-- [X] T026 `arc42/adr/ADR-038-Backend-Dateibenennung-client-image-id.md`
+- [X] T026 `docs/arc42/adr/ADR-038-Backend-Dateibenennung-client-image-id.md`
   anlegen — Inhalt aus plan.md AD-038 (Entscheidung, Begründung,
   verworfene Alternative "separates `name`-Feld aus `frames.json`
   parsen"). Depends on T022.
 
-- [X] T027 [P] `arc42/11-risiken-und-technische-schulden.md`: zwei neue
+- [X] T027 [P] `docs/arc42/11-risiken-und-technische-schulden.md`: zwei neue
   Einträge ergänzen — (1) Fehler bei der Tile-Neuindizierung
   (`pruneUnusedTiles()`-Remap) als höchstes Einzelrisiko dieser Spec,
   Mitigation über T003/T004; (2) SDK-Namenskonvention-Drift-Risiko für
@@ -493,11 +493,11 @@ Task: "T015 backend/public/download.php PDI-Route (US3, parallel)"
 Task: "T018 backend/public/index.php JSON-Response (US3, parallel)"
 
 # Polish-Phase: T021/T022/T023/T024/T025/T027/T028 sind unterschiedliche Dateien:
-Task: "T021+T022 arc42/09-architekturentscheidungen.md"
-Task: "T023 arc42/05-bausteinsicht.md"
-Task: "T024 arc42/06-laufzeitsicht.md"
+Task: "T021+T022 docs/arc42/09-architekturentscheidungen.md"
+Task: "T023 docs/arc42/05-bausteinsicht.md"
+Task: "T024 docs/arc42/06-laufzeitsicht.md"
 Task: "T025 docs/architecture/security-review-backend.md"
-Task: "T027 arc42/11-risiken-und-technische-schulden.md"
+Task: "T027 docs/arc42/11-risiken-und-technische-schulden.md"
 Task: "T028 backend/TESTING.md"
 ```
 
@@ -537,11 +537,11 @@ Dateinamen voraussetzen sollen.
 
 | Checkpoint | Status | Evidenz | Owner |
 |---|---|---|---|
-| Architektur-Arbeitsprodukte (arc42 Kap. 5/6) | ✅ Erfüllt | T023/T024 umgesetzt: `arc42/05-bausteinsicht.md` (ImageStoreCodec/UploadHandler/Renderer/download.php) und `06-laufzeitsicht.md` (Save-Sequenz + Frame-/Tilemap-Download-Sequenz, PDI-Wegfall) aktualisiert | Entwickler |
+| Architektur-Arbeitsprodukte (arc42 Kap. 5/6) | ✅ Erfüllt | T023/T024 umgesetzt: `docs/arc42/05-bausteinsicht.md` (ImageStoreCodec/UploadHandler/Renderer/download.php) und `06-laufzeitsicht.md` (Save-Sequenz + Frame-/Tilemap-Download-Sequenz, PDI-Wegfall) aktualisiert | Entwickler |
 | Sicherheits-Evidenz (`docs/architecture/security-review-backend.md`) | ✅ Erfüllt | T025 umgesetzt: neue Zeile S-12 (Dateinamens-Sanitisierung) + S-04-Verifikation nach PDI-Entfernung | Entwickler |
 | AD-005 (Status-Korrektur) | ✅ Erfüllt | T021 umgesetzt: Status-Zeile korrigiert, Konsequenz um Invariante/Mechanismus ergänzt | Entwickler |
-| AD-038 (Backend-Dateibenennung) | ✅ Erfüllt | T022 (arc42 Kap. 9.26) + T026 (`arc42/adr/ADR-038-...md`) umgesetzt | Entwickler |
-| Risiko-/Schulden-Review (`arc42/11-...md`) | ✅ Erfüllt | T027 umgesetzt: R-25 (Tile-Neuindizierung), R-26 (SDK-Namenskonvention-Drift) + Prozess-Lernpunkt zur AD-005-Diskrepanz ergänzt | Entwickler |
+| AD-038 (Backend-Dateibenennung) | ✅ Erfüllt | T022 (arc42 Kap. 9.26) + T026 (`docs/arc42/adr/ADR-038-...md`) umgesetzt | Entwickler |
+| Risiko-/Schulden-Review (`docs/arc42/11-...md`) | ✅ Erfüllt | T027 umgesetzt: R-25 (Tile-Neuindizierung), R-26 (SDK-Namenskonvention-Drift) + Prozess-Lernpunkt zur AD-005-Diskrepanz ergänzt | Entwickler |
 | Constitution-V-Gates für `Source/ImageStoreCodec.lua` (US1) | ✅ Erfüllt | T004: `lua tests/headless_tests.lua` → "ALLE TESTS BESTANDEN" (0 FAILs), `pdc Source "Hans Dither.pdx"` → fehlerfrei | Entwickler |
 | Tile-Neuindizierung Round-Trip-Verifikation | ✅ Erfüllt | T003/T004: 4 Fälle inkl. Integrations-Round-Trip über die echte `newSaveOperation()`-Coroutine bestanden | Entwickler |
 | Backend-Regressionsszenarien (`backend/TESTING.md`) | ✅ Erfüllt | T028 umgesetzt: Abschnitt 8 (B1-B6) dauerhaft ergänzt, Checkliste aktualisiert | Entwickler |

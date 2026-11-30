@@ -24,7 +24,7 @@
 ## Phase 4: Doku
 
 - [x] T008 [P] Erratum in `specs/012-cloud-sync-bidirectional-import/quickstart.md` und `research.md`
-- [x] T009 [P] `arc42/adr/ADR-065-Vendor-Assets-im-Repo-und-Deploy-Pruefung.md`, Kap. 7, 9, 11
+- [x] T009 [P] `docs/arc42/adr/ADR-065-Vendor-Assets-im-Repo-und-Deploy-Pruefung.md`, Kap. 7, 9, 11
 - [x] T010 [P] README (Drittanbieter), `backend/TESTING.md` (Abschnitt 12), quickstart.md
 
 ## Phase 5: Offen (Nutzer)

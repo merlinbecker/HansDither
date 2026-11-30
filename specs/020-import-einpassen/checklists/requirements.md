@@ -34,7 +34,7 @@
 - [x] Betroffene Sichten benannt (Spec, Abschnitt Architektur-Governance)
 - [x] ADR noetig: ADR-066 (Open bis Implement, Owner: Bau-Rolle)
 - [x] N/A mit Begruendung: Schnittstellen, Verteilung, Sicherheit
-- [x] Evidenzort: `arc42/` statt `docs/architecture/` (Konvention des Repos)
+- [x] Evidenzort: `docs/arc42/` statt `docs/architecture/` (Konvention des Repos)
 
 ## Notes
 

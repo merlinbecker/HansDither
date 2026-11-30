@@ -1,0 +1,58 @@
+# Prueft Doku und Diagramme (Spec 021, Verfassung Prinzip VI): Alle ```plantuml-Bloecke in den Markdown-Dateien
+# werden lokal gerendert (Java und Graphviz aus apt, plantuml.jar in der MIT-Variante mit festgelegter Version und
+# SHA-256 aus Tools/plantuml/plantuml.lock), muessen fehlerfrei sein und auf DIN A4 hochkant passen (<= 800 x 1200 px).
+# Mermaid ist nicht erlaubt. Dazu die Tests von pumldoc.
+# Kein fremder Online-Renderer; PlantUML laeuft mit dem Sicherheitsprofil ALLOWLIST und nur lokalen Includes.
+# Uebernommen aus Pocket Concierge (CI "Docs", Spec 019); das Laden der Jar steht hier direkt im Workflow.
+
+name: Docs
+
+on:
+  push:
+    paths: ["**.md", "Tools/plantuml/**", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["**.md", "Tools/plantuml/**", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Java, Graphviz und Schrift
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends default-jre-headless graphviz fonts-dejavu-core fontconfig
+          java -version 2>&1 | head -1
+          dot -V
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/plantuml
+          key: plantuml-${{ hashFiles('Tools/plantuml/plantuml.lock') }}
+      - name: plantuml.jar laden und SHA-256 pruefen
+        run: |
+          set -euo pipefail
+          lock=Tools/plantuml/plantuml.lock
+          val() { grep -E "^$1=" "$lock" | head -1 | cut -d= -f2-; }
+          version="$(val PLANTUML_VERSION)"; url="$(val PLANTUML_URL)"; sha="$(val PLANTUML_SHA256)"
+          [[ $version =~ ^[0-9.]+$ && $sha =~ ^[0-9a-f]{64}$ && $url == https://* ]] || { echo "plantuml.lock ungueltig" >&2; exit 1; }
+          dest="$HOME/.cache/plantuml"; file="$dest/plantuml-mit-$version.jar"
+          mkdir -p "$dest"
+          if ! { [[ -f $file ]] && echo "$sha  $file" | sha256sum -c --quiet -; }; then
+            curl -fsSL --retry 3 -o "$file.tmp" "$url"
+            echo "$sha  $file.tmp" | sha256sum -c --quiet -
+            mv -f "$file.tmp" "$file"
+          fi
+          echo "PLANTUML_JAR=$file" >> "$GITHUB_ENV"
+      - name: Diagramme rendern und pruefen (kein Mermaid, A4 hochkant)
+        run: python Tools/plantuml/pumldoc.py check --require-render
+      - name: pytest (pumldoc mit echtem PlantUML)
+        run: |
+          pip install --quiet pytest
+          python -m pytest -q Tools/plantuml

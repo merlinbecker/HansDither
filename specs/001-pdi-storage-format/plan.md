@@ -71,7 +71,7 @@ Source/
 ├── PulpGameIOLoad.lua       # ENTFÄLLT
 └── TileRoomPersistence.lua  # Quelle des FNV-1a-Musters; wird im Editor-Umbau (Spec 003) abgelöst
 
-arc42/                       # Kap. 3, 5, 6, 8 + AD-017 im Umsetzungsschnitt aktualisieren
+docs/arc42/                       # Kap. 3, 5, 6, 8 + AD-017 im Umsetzungsschnitt aktualisieren
 ```
 
 **Structure Decision**: Single project, bestehende flache `Source/`-Struktur bleibt. Zwei neue Module: `ImageStore` (Verwaltung/Index, synchron, kleine Datenmengen) und `ImageStoreCodec` (rechenintensive Sheet/Frames-Codierung als Coroutine-Phasen für RoomOperation). Die Trennung folgt dem etablierten Muster "Orchestrierung vs. Datenlogik" (arc42 8.7). Die Editor-Anbindung (wer ruft save/load auf) gehört zu Spec 003; die Auswahl-/Startscreen-Anbindung zu Spec 002.

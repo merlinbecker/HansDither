@@ -31,7 +31,7 @@
 
 ## Architektur-Governance (iSAQB-Preset)
 
-- Betroffen: Laufzeitsicht (Sync-Code über Systemmenü, Hintergrund-Jobs, Abgleich), Querschnitt (Sync-Zustand, Logging/Geheimnisse, Nebenläufigkeit Editor/Download), Bausteinsicht (SyncService-Job-Queue, Hooks in main.lua), Qualitätsziele (Bedienbarkeit). Nachweis in `arc42/` (dieses Repo nutzt `arc42/` statt `docs/architecture/`), ADR-059 und ADR-060 in `arc42/adr/`.
+- Betroffen: Laufzeitsicht (Sync-Code über Systemmenü, Hintergrund-Jobs, Abgleich), Querschnitt (Sync-Zustand, Logging/Geheimnisse, Nebenläufigkeit Editor/Download), Bausteinsicht (SyncService-Job-Queue, Hooks in main.lua), Qualitätsziele (Bedienbarkeit). Nachweis in `docs/arc42/` (dieses Repo nutzt `docs/arc42/` statt `docs/architecture/`), ADR-059 und ADR-060 in `docs/arc42/adr/`.
 - Sicherheit: betroffen — Anzeige der PIN. Maßnahmen: PIN nur auf dem Display, nur nach bewusster Menüwahl, nie geloggt (FR-010, SC-004); Entwickler-Trigger, der die PIN bisher ins Simulator-Log schrieb, wird bereinigt. Keine neue Schnittstelle nach außen.
 
 ## Notes

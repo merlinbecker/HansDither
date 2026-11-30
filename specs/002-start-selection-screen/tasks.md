@@ -15,7 +15,7 @@
 
 ## Path Conventions
 
-Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter `arc42/`, Feature-Doku unter `specs/002-start-selection-screen/`.
+Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter `docs/arc42/`, Feature-Doku unter `specs/002-start-selection-screen/`.
 
 ---
 
@@ -118,9 +118,9 @@ Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter
 
 - [ ] T024 Leerzustand und Defekt-Grenzfälle härten und verifizieren: quickstart.md Szenario 5 (nur Neu-Eintrag nach Komplett-Löschung; Platzhalter bei gelöschtem preview.pdi; Dialog blockiert alle Fremdeingaben inkl. Crank); Befund in `specs/002-start-selection-screen/quickstart.md` notieren (Datei: `Source/SelectionRoom.lua`)
 - [ ] T025 `Source/GameRoom.lua` entfernen: Datei löschen, Import und Verdrahtung in `Source/main.lua` bereinigen; LoadRoom/LoadRoomGrid bewusst NICHT anfassen (Open-Punkt aus plan.md: Entfernung erst mit Spec 003 — Vermerk in `specs/003-editor-animation-zoom/spec.md`-Tasks fällig)
-- [ ] T026 R-13-Beobachtung durchführen: quickstart.md Szenario 6 (30 Bilder, Scroll-Performance mit Thumbnail-Cache); Messbefund in `specs/002-start-selection-screen/quickstart.md`; bei Auffälligkeit Eintrag in `arc42/11-risiken-und-technische-schulden.md` unter R-13 aktualisieren (Owner: Projektinhaber, Re-Evaluation: vor Release 0.3.0)
-- [ ] T027 [P] arc42-Ist-Kapitel aktualisieren: `arc42/05-bausteinsicht.md` (SelectionRoom aufnehmen, GameRoom entfernen, LoadRoom/LoadRoomGrid als "entfällt mit Spec 003" markieren), `arc42/06-laufzeitsicht.md` (Szenario 6.1 = Title→Selection→Editor), `arc42/08-querschnittliche-konzepte.md` (8.1 Navigation ohne Rooms-Ebene, B = zurück) — Evidenz: Feature-Branch-Diff (Constitution III)
-- [ ] T028 [P] `arc42/09-architekturentscheidungen.md`: AD-018 auf "Status: umgesetzt" setzen; AD-020-Konsequenz um konkrete SDK-Einsätze ergänzen (gridview, Image-Maske für Kreis-Thumbnails, Keyboard, Menü-Limit → B als Rückweg)
+- [ ] T026 R-13-Beobachtung durchführen: quickstart.md Szenario 6 (30 Bilder, Scroll-Performance mit Thumbnail-Cache); Messbefund in `specs/002-start-selection-screen/quickstart.md`; bei Auffälligkeit Eintrag in `docs/arc42/11-risiken-und-technische-schulden.md` unter R-13 aktualisieren (Owner: Projektinhaber, Re-Evaluation: vor Release 0.3.0)
+- [ ] T027 [P] arc42-Ist-Kapitel aktualisieren: `docs/arc42/05-bausteinsicht.md` (SelectionRoom aufnehmen, GameRoom entfernen, LoadRoom/LoadRoomGrid als "entfällt mit Spec 003" markieren), `docs/arc42/06-laufzeitsicht.md` (Szenario 6.1 = Title→Selection→Editor), `docs/arc42/08-querschnittliche-konzepte.md` (8.1 Navigation ohne Rooms-Ebene, B = zurück) — Evidenz: Feature-Branch-Diff (Constitution III)
+- [ ] T028 [P] `docs/arc42/09-architekturentscheidungen.md`: AD-018 auf "Status: umgesetzt" setzen; AD-020-Konsequenz um konkrete SDK-Einsätze ergänzen (gridview, Image-Maske für Kreis-Thumbnails, Keyboard, Menü-Limit → B als Rückweg)
 - [ ] T029 Architektur-Review-Durchlauf: Umsetzung gegen contracts/selection-ui.md (S-01/S-02, D-01–D-04, Interaktionstabelle) und den Constitution Check aus plan.md prüfen; Abweichungen im Abschnitt Constitution Check von `specs/002-start-selection-screen/plan.md` notieren; Secure-Architecture: N/A (lokale UI, Begründung in plan.md)
 
 ---
@@ -158,7 +158,7 @@ Phase 1 (Setup) → Phase 2 (Foundational) → US1 (P1) → US3 (P2) → US4 (P2
 ## Audit-Evidenz-Checkpoints (iSAQB-Preset)
 
 - [ ] Architektur-Sichten aktualisiert: T027 (arc42 Kap. 5/6/8) — Evidenz: Feature-Branch-Diff
-- [ ] ADR gepflegt: T028 (AD-018 umgesetzt, AD-020-Konsequenzen) — Evidenz: `arc42/09-architekturentscheidungen.md`
+- [ ] ADR gepflegt: T028 (AD-018 umgesetzt, AD-020-Konsequenzen) — Evidenz: `docs/arc42/09-architekturentscheidungen.md`
 - [ ] Risiko-Review: T026 (R-13-Beobachtung) — Evidenz: Messbefund in quickstart.md; bei Auffälligkeit arc42 Kap. 11 (Owner: Projektinhaber, Re-Evaluation: vor Release 0.3.0)
 - [ ] Architektur-Review: T029 — Evidenz: Notiz im plan.md Constitution Check
 - [ ] Offener Punkt (Open): Entfernung LoadRoom/LoadRoomGrid — Owner: Projektinhaber, Follow-up: tasks.md von Spec 003, Re-Evaluation: bei Editor-Anbindung (T025 verweist darauf)

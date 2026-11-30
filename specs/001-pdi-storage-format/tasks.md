@@ -15,7 +15,7 @@
 
 ## Path Conventions
 
-Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter `arc42/`, Feature-Doku unter `specs/001-pdi-storage-format/`.
+Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter `docs/arc42/`, Feature-Doku unter `specs/001-pdi-storage-format/`.
 
 ---
 
@@ -102,9 +102,9 @@ Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter
 **Purpose**: Robustheit, Lastmessung, Architektur-Evidenz (Constitution III / iSAQB)
 
 - [ ] T022 Defensive Fehlerpfade härten gemäß Contract "Fehlersemantik" und quickstart.md Szenario 5 verifizieren: fehlendes sheet.pdi → Fehlerstatus ohne Absturz; Index 999 → Weiß-Fallback; fehlender index.json → leerer Index ohne Datenverlust; Befund in `specs/001-pdi-storage-format/quickstart.md` notieren (Dateien: `Source/ImageStore.lua`, `Source/ImageStoreCodec.lua`)
-- [ ] T023 Lastmessung quickstart.md Szenario 3 durchführen (12 Frames): frames.json-Größe und gefühlte Blockierzeit messen; Messwerte in `specs/001-pdi-storage-format/quickstart.md` und in `arc42/09-architekturentscheidungen.md` unter AD-017 nachtragen (Risiko R-12-Bewertung; falls > ~25 KB oder Freeze > ~1 s: Open-Vermerk mit Re-Evaluation in `arc42/11-risiken-und-technische-schulden.md`)
-- [ ] T024 [P] arc42-Ist-Kapitel im Umsetzungsschnitt aktualisieren: `arc42/03-kontextabgrenzung.md` (Pulp-Interop entfällt, neues Dateiformat), `arc42/05-bausteinsicht.md` (ImageStore/ImageStoreCodec statt PulpGameIO*-Beschreibung ergänzen), `arc42/06-laufzeitsicht.md` (Save/Load-Szenarien auf neue Phasen umschreiben), `arc42/08-querschnittliche-konzepte.md` (Persistenzkonzept 8.3 ersetzen) — Evidenz: Diff im Feature-Branch (Constitution III)
-- [ ] T025 [P] `arc42/09-architekturentscheidungen.md`: AD-017 auf "Status: umgesetzt" setzen und Evaluationsergebnis aus research.md R2 (JSON via datastore, verworfene Alternativen) als Begründungsergänzung eintragen
+- [ ] T023 Lastmessung quickstart.md Szenario 3 durchführen (12 Frames): frames.json-Größe und gefühlte Blockierzeit messen; Messwerte in `specs/001-pdi-storage-format/quickstart.md` und in `docs/arc42/09-architekturentscheidungen.md` unter AD-017 nachtragen (Risiko R-12-Bewertung; falls > ~25 KB oder Freeze > ~1 s: Open-Vermerk mit Re-Evaluation in `docs/arc42/11-risiken-und-technische-schulden.md`)
+- [ ] T024 [P] arc42-Ist-Kapitel im Umsetzungsschnitt aktualisieren: `docs/arc42/03-kontextabgrenzung.md` (Pulp-Interop entfällt, neues Dateiformat), `docs/arc42/05-bausteinsicht.md` (ImageStore/ImageStoreCodec statt PulpGameIO*-Beschreibung ergänzen), `docs/arc42/06-laufzeitsicht.md` (Save/Load-Szenarien auf neue Phasen umschreiben), `docs/arc42/08-querschnittliche-konzepte.md` (Persistenzkonzept 8.3 ersetzen) — Evidenz: Diff im Feature-Branch (Constitution III)
+- [ ] T025 [P] `docs/arc42/09-architekturentscheidungen.md`: AD-017 auf "Status: umgesetzt" setzen und Evaluationsergebnis aus research.md R2 (JSON via datastore, verworfene Alternativen) als Begründungsergänzung eintragen
 - [ ] T026 PulpGameIO*-Module als deprecated markieren (Kommentarkopf in `Source/PulpGameIO.lua`, `Source/PulpGameIOShared.lua`, `Source/PulpGameIOSave.lua`, `Source/PulpGameIOLoad.lua`: "deprecated ab v0.3.0, Entfernung nach Abschluss Spec 002/003") — noch nicht löschen, TileRoom/LoadRoom nutzen sie bis zum Editor-Umbau
 - [ ] T027 Architektur-Review-Durchlauf: Umsetzung gegen Contract C-01..C-06 und Constitution-Check aus plan.md prüfen; Abweichungen als Notiz in `specs/001-pdi-storage-format/plan.md` (Abschnitt Constitution Check) dokumentieren; Sicherheitsarchitektur: N/A (lokal, offline — Begründung bereits in plan.md)
 
@@ -142,7 +142,7 @@ Phase 6 (Polish) nach Abschluss aller Stories; T024/T025 können parallel zu T02
 ## Audit-Evidenz-Checkpoints (iSAQB-Preset)
 
 - [ ] Architektur-Sichten aktualisiert: T024 (arc42 Kap. 3/5/6/8) — Evidenz: Feature-Branch-Diff
-- [ ] ADR gepflegt: T025 (AD-017 umgesetzt + R2-Ergebnis) — Evidenz: `arc42/09-architekturentscheidungen.md`
+- [ ] ADR gepflegt: T025 (AD-017 umgesetzt + R2-Ergebnis) — Evidenz: `docs/arc42/09-architekturentscheidungen.md`
 - [ ] Risiko-Review: T023 (R-12-Messung) — Evidenz: Messwerte in quickstart.md + AD-017; bei Grenzwertverletzung Open-Vermerk in arc42 Kap. 11 (Owner: Projektinhaber, Re-Evaluation: vor Spec-003-Implementierung)
 - [ ] Architektur-Review: T027 — Evidenz: Notiz im plan.md Constitution Check
 - [ ] Secure-Architecture: N/A — lokales Offline-System ohne Netzwerk, keine schutzbedürftigen Daten (Begründung in plan.md, Abschnitt Architecture Governance)

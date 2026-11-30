@@ -31,7 +31,7 @@
 
 ## Architektur-Governance (iSAQB-Preset)
 
-- Betroffen: Bausteinsicht (neuer Room, neues Modul), Laufzeitsicht (Kurbelkette, Umordnen, Commit mit Nummernerhalt), Querschnitt (Tile-Nummerierung, Undo), Qualitätsziele (Datenintegrität). Nachweis in `arc42/` (dieses Repo nutzt `arc42/` statt `docs/architecture/`), ADR in `arc42/adr/`.
+- Betroffen: Bausteinsicht (neuer Room, neues Modul), Laufzeitsicht (Kurbelkette, Umordnen, Commit mit Nummernerhalt), Querschnitt (Tile-Nummerierung, Undo), Qualitätsziele (Datenintegrität). Nachweis in `docs/arc42/` (dieses Repo nutzt `docs/arc42/` statt `docs/architecture/`), ADR in `docs/arc42/adr/`.
 - Sicherheit: N/A — keine neue Schnittstelle nach außen, kein Netzwerk.
 
 ## Notes

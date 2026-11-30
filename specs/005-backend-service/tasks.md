@@ -112,8 +112,8 @@
 - [x] T031 [P] UI-Fehlermeldungen verbessern: Nutzerfreundliche Texte für alle Fehlerfälle (FR-004 Validierung, Rate Limiting, etc.)
 - [x] T032 HTTPS erzwingen in .htaccess erstellen: HTTP → HTTPS Redirect, Security Headers (CSP, XSS-Protection) per contracts S-07
 - [x] T033 CORS-Konfiguration in .htaccess oder PHP erstellen: all-inkl.com CORS für Playdate-Simulator (localhost:8000) per contracts S-07
-- [x] T034 [P] arc42-Ist-Kapitel aktualisieren: arc42/05-bausteinsicht.md (Backend-Service, MySQL-DB, Dateisystem-Storage), arc42/06-laufzeitsicht.md (Szenarien: Verknüpfung, Upload, Rendern), arc42/08-querschnittliche-konzepte.md (8.1 Authentifizierung, 8.2 Dateispeicherung, 8.4 Security), arc42/10-qualitaetsanforderungen.md (Performance, Sicherheit), arc42/11-risiken-und-technische-schulden.md (R-14, R-15, R-16) — Evidenz: Feature-Branch-Diff (Constitution III)
-- [x] T035 [P] ADRs dokumentieren: arc42/adr/ADR-025-PHP-MySQL-auf-all-inkl.md, ADR-026-PIN-Hashing.md, ADR-027-Dateivalidierung.md, ADR-028-PNG-Rendering.md — Status: umgesetzt
+- [x] T034 [P] arc42-Ist-Kapitel aktualisieren: docs/arc42/05-bausteinsicht.md (Backend-Service, MySQL-DB, Dateisystem-Storage), docs/arc42/06-laufzeitsicht.md (Szenarien: Verknüpfung, Upload, Rendern), docs/arc42/08-querschnittliche-konzepte.md (8.1 Authentifizierung, 8.2 Dateispeicherung, 8.4 Security), docs/arc42/10-qualitaetsanforderungen.md (Performance, Sicherheit), docs/arc42/11-risiken-und-technische-schulden.md (R-14, R-15, R-16) — Evidenz: Feature-Branch-Diff (Constitution III)
+- [x] T035 [P] ADRs dokumentieren: docs/arc42/adr/ADR-025-PHP-MySQL-auf-all-inkl.md, ADR-026-PIN-Hashing.md, ADR-027-Dateivalidierung.md, ADR-028-PNG-Rendering.md — Status: umgesetzt
 - [x] T036 [P] Security-Review-Dokument erstellen: docs/architecture/security-review-backend.md mit Checkliste aus research.md R7, Penetrationstest-Ergebnisse
 
 ---
@@ -138,7 +138,7 @@ Phase 1 → Phase 2 → US1 (Phase 3) → US2 (Phase 4) → US3 (Phase 5) → Ph
 - US1 → braucht T002-T007 (Setup + Foundational)
 - US2 → braucht US1 (Authentifizierung muss funktionieren) + T014-T020
 - US3 → braucht US2 (Upload muss funktionieren) + T021-T028
-- Phase 6 (arc42/ADRs) → kann parallel zu Phase 5 (US3) laufen
+- Phase 6 (docs/arc42/ADRs) → kann parallel zu Phase 5 (US3) laufen
 - Phase 7 (Validation) → braucht alle Phasen 1-6
 
 ## Parallel Execution Examples
@@ -161,8 +161,8 @@ Phase 1 → Phase 2 → US1 (Phase 3) → US2 (Phase 4) → US3 (Phase 5) → Ph
 ## Audit-Evidenz-Checkpoints (iSAQB-Preset)
 
 - [ ] Architektur-Sichten aktualisiert: T034 (arc42 Kap. 5/6/8/10/11) — Evidenz: Feature-Branch-Diff
-- [ ] ADRs gepflegt: T035 (AD-025..AD-028) — Evidenz: arc42/09-architekturentscheidungen.md
-- [ ] Risiko-/Schulden-Review: T034 (R-14/R-15/R-16) — Evidenz: arc42/11-risiken-und-technische-schulden.md
+- [ ] ADRs gepflegt: T035 (AD-025..AD-028) — Evidenz: docs/arc42/09-architekturentscheidungen.md
+- [ ] Risiko-/Schulden-Review: T034 (R-14/R-15/R-16) — Evidenz: docs/arc42/11-risiken-und-technische-schulden.md
 - [ ] Offener Punkt (Open): PDI-Parser — T025, Owner: Projektinhaber, Follow-up: includes/renderer.php, Re-Evaluation: vor Deployment
 - [ ] Secure-Architecture: T036 (Security-Review-Dokument) — Evidenz: docs/architecture/security-review-backend.md + quickstart.md Szenario 10
 
@@ -170,10 +170,10 @@ Phase 1 → Phase 2 → US1 (Phase 3) → US2 (Phase 4) → US3 (Phase 5) → Ph
 
 ## Architecture Governance Tasks
 
-- [x] T041 ADR-Template für AD-025 erstellen: Entscheidung für PHP/MySQL auf all-inkl.com, Kontext, Alternativen, Konsequenzen - *Erstellt: arc42/adr/ADR-025-PHP-MySQL-auf-all-inkl.md*
-- [x] T042 ADR-Template für AD-026 erstellen: PIN-Hashing mit password_hash(), Sicherheitsevaluierung - *Erstellt: arc42/adr/ADR-026-PIN-Hashing.md*
-- [x] T043 ADR-Template für AD-027 erstellen: Dateivalidierung Endung + Inhaltsprüfung, Sicherheitsbegründung - *Erstellt: arc42/adr/ADR-027-Dateivalidierung.md*
-- [x] T044 ADR-Template für AD-028 erstellen: PNG-Rendering via GD-Bibliothek, Abhängigkeiten - *Erstellt: arc42/adr/ADR-028-PNG-Rendering.md*
+- [x] T041 ADR-Template für AD-025 erstellen: Entscheidung für PHP/MySQL auf all-inkl.com, Kontext, Alternativen, Konsequenzen - *Erstellt: docs/arc42/adr/ADR-025-PHP-MySQL-auf-all-inkl.md*
+- [x] T042 ADR-Template für AD-026 erstellen: PIN-Hashing mit password_hash(), Sicherheitsevaluierung - *Erstellt: docs/arc42/adr/ADR-026-PIN-Hashing.md*
+- [x] T043 ADR-Template für AD-027 erstellen: Dateivalidierung Endung + Inhaltsprüfung, Sicherheitsbegründung - *Erstellt: docs/arc42/adr/ADR-027-Dateivalidierung.md*
+- [x] T044 ADR-Template für AD-028 erstellen: PNG-Rendering via GD-Bibliothek, Abhängigkeiten - *Erstellt: docs/arc42/adr/ADR-028-PNG-Rendering.md*
 
 ---
 

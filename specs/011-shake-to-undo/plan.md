@@ -85,17 +85,17 @@ Pflicht-Updates (im selben Feature-Branch, Prinzip III):
 
 | Kapitel | Inhalt |
 |---|---|
-| `arc42/02-randbedingungen.md` | Accelerometer als neue Eingabefähigkeit; Batterie-Hinweis |
-| `arc42/04-loesungsstrategie.md` | Schüttel-Erkennung als Eigenlogik auf SDK-Accelerometer; Undo = Pre-State-Snapshots, sitzungslokal |
-| `arc42/05-bausteinsicht.md` | Neue Bausteine `UndoHistory`, `ShakeDetector`, `UndoPrompt` + Einbindung |
-| `arc42/06-laufzeitsicht.md` | Sequenz „Schütteln → Kante → Dialog → A → `undoLast` → Navigation + Recomposite" |
-| `arc42/08-querschnittliche-konzepte.md` | Eingabe-/Modalitätskonzept um vollmodalen Dialog + Accelerometer-Lebenszyklus erweitern |
-| `arc42/09-architekturentscheidungen.md` | ADR-044/045/046 (Kurzform) verlinken |
-| `arc42/10-qualitaetsanforderungen.md` | Qualitätsszenarien Robustheit / Performance / Speicher |
-| `arc42/11-risiken-und-technische-schulden.md` | 5 Risikoeinträge aus der Spec |
-| `arc42/adr/ADR-044-Schuettel-Erkennung-Accelerometer.md` | NEU |
-| `arc42/adr/ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md` | NEU |
-| `arc42/adr/ADR-046-Modaler-Undo-Dialog.md` | NEU |
+| `docs/arc42/02-randbedingungen.md` | Accelerometer als neue Eingabefähigkeit; Batterie-Hinweis |
+| `docs/arc42/04-loesungsstrategie.md` | Schüttel-Erkennung als Eigenlogik auf SDK-Accelerometer; Undo = Pre-State-Snapshots, sitzungslokal |
+| `docs/arc42/05-bausteinsicht.md` | Neue Bausteine `UndoHistory`, `ShakeDetector`, `UndoPrompt` + Einbindung |
+| `docs/arc42/06-laufzeitsicht.md` | Sequenz „Schütteln → Kante → Dialog → A → `undoLast` → Navigation + Recomposite" |
+| `docs/arc42/08-querschnittliche-konzepte.md` | Eingabe-/Modalitätskonzept um vollmodalen Dialog + Accelerometer-Lebenszyklus erweitern |
+| `docs/arc42/09-architekturentscheidungen.md` | ADR-044/045/046 (Kurzform) verlinken |
+| `docs/arc42/10-qualitaetsanforderungen.md` | Qualitätsszenarien Robustheit / Performance / Speicher |
+| `docs/arc42/11-risiken-und-technische-schulden.md` | 5 Risikoeinträge aus der Spec |
+| `docs/arc42/adr/ADR-044-Schuettel-Erkennung-Accelerometer.md` | NEU |
+| `docs/arc42/adr/ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md` | NEU |
+| `docs/arc42/adr/ADR-046-Modaler-Undo-Dialog.md` | NEU |
 
 ### ✅ Principle IV: Einfachheit vor Ausbau
 
@@ -154,7 +154,7 @@ Source/
 
 tests/headless_tests.lua     # MOD: Accelerometer-Mock + Abschnitt „Spec 011"
 Source/pdxinfo               # MOD: buildNumber 30 → 31 (Gate 2)
-arc42/…                      # MOD: 8 Kapitel + 3 ADR-Dateien (siehe Principle III)
+docs/arc42/…                      # MOD: 8 Kapitel + 3 ADR-Dateien (siehe Principle III)
 .github/copilot-instructions.md  # MOD: Plan-Verweis auf specs/011-shake-to-undo/plan.md
 ```
 
@@ -168,18 +168,18 @@ arc42/…                      # MOD: 8 Kapitel + 3 ADR-Dateien (siehe Principle
 
 | Arbeitsprodukt | Pfad | Trigger | Status (2026-09-02) |
 |---|---|---|---|
-| Bausteinsicht-Update | `arc42/05-bausteinsicht.md` | neue Module + Modulschnitt | **Done** — Zeilen `UndoHistory`/`ShakeDetector`/`UndoPrompt` + „Seit Spec 011"-Klauseln in EditorRoom/ZoomRoom/PixelRoom/FrameManagementView |
-| Laufzeitsicht-Sequenz | `arc42/06-laufzeitsicht.md` | neuer modaler Ablauf | **Done** — §6.16 „Schütteln → Undo-Dialog → riskante Operation zurücknehmen" |
-| Querschnitt: Eingabe/Modalität + Sensor-Lebenszyklus | `arc42/08-querschnittliche-konzepte.md` | belegte Eingaben + neue Plattformfähigkeit | **Done** — §8.1: Schüttel-Geste, Voll-modale Dialoge, Accelerometer-Lebenszyklus |
-| Lösungsstrategie-Absatz | `arc42/04-loesungsstrategie.md` | SDK-First-Abweichung | **Done** — §4.7 + Nicht-Ziel „Undo/Redo-Stack" qualifiziert |
-| Randbedingung | `arc42/02-randbedingungen.md` | Accelerometer = neue Eingabefähigkeit | **Done** — §2.1 Zeile „Eingabegeraete" (Sensor + Batterie-Hinweis) |
-| **ADR-044** Schüttel-Erkennung über Accelerometer | `arc42/adr/ADR-044-Schuettel-Erkennung-Accelerometer.md` + Kap. 9 §9.32 | SDK-First-Abweichung, Algorithmuswahl | **Done** (T/W/R-Endwerte offen bis Hardware-Test) |
-| **ADR-045** Undo-Modell: 3-Schritt, nur riskante Ops, sitzungslokal | `arc42/adr/ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md` + Kap. 9 §9.33 | Datenmodell + Snapshot-Mechanik | **Done** |
-| **ADR-046** Modaler Undo-Dialog in den Editier-Räumen | `arc42/adr/ADR-046-Modaler-Undo-Dialog.md` + Kap. 9 §9.34 | Modalität gegen belegte Eingaben | **Done** |
-| Qualitätsszenarien | `arc42/10-qualitaetsanforderungen.md` | NFR Robustheit/Performance/Speicher | **Done** — §10.5 QS-21/QS-22/QS-23 |
-| Risiken & techn. Schulden | `arc42/11-risiken-und-technische-schulden.md` | 5 Risiken aus Spec | **Done** — R-27..R-31 + T-03 qualifiziert + §11.4-Notiz |
+| Bausteinsicht-Update | `docs/arc42/05-bausteinsicht.md` | neue Module + Modulschnitt | **Done** — Zeilen `UndoHistory`/`ShakeDetector`/`UndoPrompt` + „Seit Spec 011"-Klauseln in EditorRoom/ZoomRoom/PixelRoom/FrameManagementView |
+| Laufzeitsicht-Sequenz | `docs/arc42/06-laufzeitsicht.md` | neuer modaler Ablauf | **Done** — §6.16 „Schütteln → Undo-Dialog → riskante Operation zurücknehmen" |
+| Querschnitt: Eingabe/Modalität + Sensor-Lebenszyklus | `docs/arc42/08-querschnittliche-konzepte.md` | belegte Eingaben + neue Plattformfähigkeit | **Done** — §8.1: Schüttel-Geste, Voll-modale Dialoge, Accelerometer-Lebenszyklus |
+| Lösungsstrategie-Absatz | `docs/arc42/04-loesungsstrategie.md` | SDK-First-Abweichung | **Done** — §4.7 + Nicht-Ziel „Undo/Redo-Stack" qualifiziert |
+| Randbedingung | `docs/arc42/02-randbedingungen.md` | Accelerometer = neue Eingabefähigkeit | **Done** — §2.1 Zeile „Eingabegeraete" (Sensor + Batterie-Hinweis) |
+| **ADR-044** Schüttel-Erkennung über Accelerometer | `docs/arc42/adr/ADR-044-Schuettel-Erkennung-Accelerometer.md` + Kap. 9 §9.32 | SDK-First-Abweichung, Algorithmuswahl | **Done** (T/W/R-Endwerte offen bis Hardware-Test) |
+| **ADR-045** Undo-Modell: 3-Schritt, nur riskante Ops, sitzungslokal | `docs/arc42/adr/ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md` + Kap. 9 §9.33 | Datenmodell + Snapshot-Mechanik | **Done** |
+| **ADR-046** Modaler Undo-Dialog in den Editier-Räumen | `docs/arc42/adr/ADR-046-Modaler-Undo-Dialog.md` + Kap. 9 §9.34 | Modalität gegen belegte Eingaben | **Done** |
+| Qualitätsszenarien | `docs/arc42/10-qualitaetsanforderungen.md` | NFR Robustheit/Performance/Speicher | **Done** — §10.5 QS-21/QS-22/QS-23 |
+| Risiken & techn. Schulden | `docs/arc42/11-risiken-und-technische-schulden.md` | 5 Risiken aus Spec | **Done** — R-27..R-31 + T-03 qualifiziert + §11.4-Notiz |
 
-**`docs/architecture/`**: Vorgabe wird über `arc42/09` + `arc42/adr/` erfüllt (Projektkonvention, Constitution III schreibt `arc42/` vor) — dokumentierte, begründete Abweichung vom Preset-Default-Pfad.
+**`docs/architecture/`**: Vorgabe wird über `docs/arc42/09` + `docs/arc42/adr/` erfüllt (Projektkonvention, Constitution III schreibt `docs/arc42/` vor) — dokumentierte, begründete Abweichung vom Preset-Default-Pfad.
 
 ### Architektur-Review (T041, 2026-09-02)
 
@@ -225,7 +225,7 @@ Ergebnis: **keine Contract-Verletzung**. Zwei Implementierungs-Fallen (stale `sh
 | Spec Open #4 — konkreter Bewegungsschwellwert (SC-006) | **Open** | Owner: Hardware-Test. Follow-up: T-/Fenster-/Refraktär-Werte nach erstem Gerätetest in ADR-044 eintragen. Trigger: Phase „Manuelle Hardware-Integration"; erneut bei Nutzer-Feedback zu Fehlauslösung |
 | arc42 Kap. 2/4/5/6/8/9/10/11 | **Done (2026-09-02)** | §2.1 Eingabegeraete · §4.7 · §5 (3 neue Bausteine + Room-Klauseln) · §6.16 · §8.1 · §9.32–§9.34 · §10.5 · §11 R-27..R-31/T-03 |
 | arc42 Kap. 3 (Kontext) / Kap. 7 (Verteilung) | **N/A** | Keine neue externe Schnittstelle bzw. Build-/Deployment-Änderung. Trigger: externe Gesten-Anbindung / persistierte Sensor-Konfig |
-| ADR-044 / 045 / 046 | **Done (2026-09-02)** | `arc42/adr/ADR-044-Schuettel-Erkennung-Accelerometer.md`, `ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md`, `ADR-046-Modaler-Undo-Dialog.md` + Kurzform Kap. 9 §9.32–§9.34 |
+| ADR-044 / 045 / 046 | **Done (2026-09-02)** | `docs/arc42/adr/ADR-044-Schuettel-Erkennung-Accelerometer.md`, `ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md`, `ADR-046-Modaler-Undo-Dialog.md` + Kurzform Kap. 9 §9.32–§9.34 |
 | secure-architecture-Preset | **N/A (bestätigt)** | Rein lokal, in-memory, kein Netzwerk, keine Secrets, keine Persistenz, keine neue Angriffsfläche. Re-Evaluations-Trigger: Undo-Verlauf würde auf Platte / ins Backend geschrieben |
 | Constitution V Gate 1 (headless) | **Done** | `lua tests/headless_tests.lua` → „ALLE TESTS BESTANDEN", 494 Assertions, Abschnitte „Spec 011" V1–V25; Accelerometer-Mock aktiv, keine „erfundene SDK-API" |
 | Constitution V Gate 2 (`buildNumber` +1, `pdc`) | **Done** | `Source/pdxinfo` `buildNumber` 30 → 31 (Phase 1+2) → 32 (Phase 3–5); `pdc Source "Hans Dither.pdx"` → exit 0 |

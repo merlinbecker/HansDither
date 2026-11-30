@@ -71,7 +71,7 @@ Source/
 │                        #   Übergangsstub bis Spec 003 den neuen Editor liefert
 └── pdxinfo              # GEÄNDERT: version=0.3.0 (FR-001 zeigt Metadaten-Version)
 
-arc42/                   # Kap. 5, 6, 8 + AD-018 im Umsetzungsschnitt aktualisieren
+docs/arc42/                   # Kap. 5, 6, 8 + AD-018 im Umsetzungsschnitt aktualisieren
 ```
 
 **Structure Decision**: Single project, flache `Source/`-Struktur. `SelectionRoom` ist ein eigenständiger Room nach bestehendem Muster (init/update/entered/inputHandler); auf einen separaten Grid-Helfer (Analogie LoadRoomGrid) wird verzichtet, weil `gridview` Scrolling und Selektion bereits kapselt (Constitution I/IV). GameRoom wird in diesem Schnitt entfernt; LoadRoom/LoadRoomGrid erst mit Spec 003, da der bestehende TileRoom bis dahin über den alten Pfad erreichbar bleiben muss (kein toter Zwischenzustand im Feature-Branch).

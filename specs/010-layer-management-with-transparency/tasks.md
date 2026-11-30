@@ -309,13 +309,13 @@ BESTANDEN“ + `buildNumber` +1 + `pdc Source "Hans Dither.pdx"` grün + Commit.
 
 ### arc42 Documentation Updates
 
-- [X] T049 arc42 Kapitel 4: neuer Abschnitt **4.6 „Ebenen & Pixel-Transparenz (Spec 010)“** — feste 3-Ebenen-Struktur, flacher Composite-Cache, Transparenz als `kColorClear` im Tile, ebenenabhängiger Off-State, US4 = Frame-Verwaltung. File: `arc42/04-loesungsstrategie.md`
+- [X] T049 arc42 Kapitel 4: neuer Abschnitt **4.6 „Ebenen & Pixel-Transparenz (Spec 010)“** — feste 3-Ebenen-Struktur, flacher Composite-Cache, Transparenz als `kColorClear` im Tile, ebenenabhängiger Off-State, US4 = Frame-Verwaltung. File: `docs/arc42/04-loesungsstrategie.md`
 
-- [X] T050 arc42 Kapitel 9: **AD-041** (9.29) + [ADR-041](../../arc42/adr/ADR-041-Compositing-Cache-und-Frame-Verwaltung.md) — Compositing als flacher Cache (oberste nicht-leere Zelle gewinnt; Multi-Tilemap verworfen) + US4 = Frame-Verwaltung.
+- [X] T050 arc42 Kapitel 9: **AD-041** (9.29) + [ADR-041](../../docs/arc42/adr/ADR-041-Compositing-Cache-und-Frame-Verwaltung.md) — Compositing als flacher Cache (oberste nicht-leere Zelle gewinnt; Multi-Tilemap verworfen) + US4 = Frame-Verwaltung.
 
-- [X] T051 arc42 Kapitel 9: **AD-040** (9.28) + [ADR-040](../../arc42/adr/ADR-040-Pixel-Transparenz-im-Tile.md) — `kColorClear` im Tile + 3-Klassen-`hashTile` (per-Zelle-0/1/2-Array verworfen) + ebenenabhängiger Off-State.
+- [X] T051 arc42 Kapitel 9: **AD-040** (9.28) + [ADR-040](../../docs/arc42/adr/ADR-040-Pixel-Transparenz-im-Tile.md) — `kColorClear` im Tile + 3-Klassen-`hashTile` (per-Zelle-0/1/2-Array verworfen) + ebenenabhängiger Off-State.
 
-- [X] T052 arc42 Kapitel 9: **AD-039** (9.27) + [ADR-039](../../arc42/adr/ADR-039-Feste-3-Ebenen-Struktur.md) — feste 3-Ebenen-Struktur ohne Add/Delete, leere obere Ebenen auf Platte weggelassen. arc42 Kapitel 5 (Bausteinsicht) mitgezogen (neue Bausteine LayerModel/PixelTransparency/FrameManagementView + Spec-010-Klauseln an EditorRoom/ZoomRoom/PixelRoom/ImageStoreCodec). **Kapitel 6/7 (Laufzeit-/Verteilungssicht): Spec-010-Sequenzen als Folgeaufgabe offen.**
+- [X] T052 arc42 Kapitel 9: **AD-039** (9.27) + [ADR-039](../../docs/arc42/adr/ADR-039-Feste-3-Ebenen-Struktur.md) — feste 3-Ebenen-Struktur ohne Add/Delete, leere obere Ebenen auf Platte weggelassen. arc42 Kapitel 5 (Bausteinsicht) mitgezogen (neue Bausteine LayerModel/PixelTransparency/FrameManagementView + Spec-010-Klauseln an EditorRoom/ZoomRoom/PixelRoom/ImageStoreCodec). **Kapitel 6/7 (Laufzeit-/Verteilungssicht): Spec-010-Sequenzen als Folgeaufgabe offen.**
 
 ### Performance Tuning (Simulator/Gerät)
 
@@ -493,15 +493,15 @@ Each task completes when:
 
 ### arc42 evidence (Constitution III + iSAQB)
 
-- [X] T081 [P] `arc42/04-loesungsstrategie.md` — two Eighth/Ninth-Round Leitentscheidungen: persistent Frame Room (symmetric B + Crank gestures with a B-release arming condition; B-release exit removed); consolidated cursor-opposite overlay bar (picker no longer screen-centred).
-- [X] T082 [P] `arc42/05-bausteinsicht.md` — `FrameManagementView` → room with `entered()`/exit lifecycle + `playdate.ui.gridview` + a per-position `thumbCache`; `Bauchbinde` gains a vertical anchor; `EditorRoom.draw` overlay section becomes one layout unit. Add "Seit Spec 010 (Eighth/Ninth Round)" clauses.
-- [X] T083 `arc42/06-laufzeitsicht.md` — **(a) backfill** the Spec-010 sequences still missing since T052: layer cycling (B + Up/Down), tile picker (Crank, no B), Frame-Verwaltung enter/exit. **(b) new**: "Frame Room enter (B + Crank backward) → grid nav → A mark → D-Pad move (n× `swapFrames` + `onFramesReindexed`) → system menu delete (`confirmingDelete` → `confirmDelete` → `recordDeleteFrame`) / duplicate (`{inserted}`) → exit (armed; B + Crank forward) → `EditorRoom:entered()` clamps `currentFrame`"; "overlay bar: cursor zone → compose content → draw cursor-opposite".
-- [X] T084 [P] `arc42/07-verteilungssicht.md` — one line: Eighth/Ninth Round = **N/A** (no build / packaging / deployment change) — corrects the imprecise "Kapitel 6/7 offen" note from T052 (only Kap. 6 was open).
-- [X] T085 [P] `arc42/08-querschnittliche-konzepte.md` — overlay concept (one consolidated cursor-opposite bar; `UndoPrompt` a separate coordinated layer); gesture concept (symmetric B + Crank with an arming boolean); the Frame Room system menu mirrors `SelectionRoom`.
-- [X] T086 `arc42/adr/ADR-048-Frame-Verwaltung-persistenter-Room.md` (NEW) + `arc42/09-architekturentscheidungen.md` §9.36 short entry — persistent room; B + Crank in/out; B-release exit removed (retires the c2cbb6f dead-end fix); exit armed by `bReleasedSinceEnter`; reorder = sequential adjacent `swapFrames` (keeps Spec 011's `{swapped}` payload valid); thumbnail grid via `playdate.ui.gridview`; **system menu "delete frame" + "duplicate frame"**, delete reuses the `SelectionRoom` confirm-dialog pattern (Ninth Round — overturns the earlier "no room-local system menu"); A is a mark/unmark toggle; shake stays inactive (Spec 011 FR-010); consequence: new `{ inserted }` `remapFrames` payload. Include the device-tuned notes from T093.
-- [X] T087 `arc42/adr/ADR-049-Konsolidierte-Overlay-Leiste.md` (NEW) + `arc42/09-architekturentscheidungen.md` §9.37 short entry — one region on the cursor-opposite edge for label + picker filmstrip + "Tile N picked" toast + status; picker no longer screen-centred; `Bauchbinde` vertical anchor; `UndoPrompt` (Spec 011) a separate coordinated layer; anchor logic is a pure function gated by `SC-008`.
-- [X] T088 [P] `arc42/10-qualitaetsanforderungen.md` — QS: Usability (the overlay never covers the cursor's tile — `SC-008`); Performance (`thumbCache` build < 1 frame on entry, partial invalidation — R-33); Robustness (deterministic room exit via arming — R-32).
-- [X] T089 [P] `arc42/11-risiken-und-technische-schulden.md` — R-32 (crank residual on entry vs. the forward-only exit → arming boolean + single crank API + headless test), R-33 (thumbnail render cost → cache + partial invalidation + device measurement), R-34 (overlay layout bug hides content → pure anchor/region functions + `SC-008` gate).
+- [X] T081 [P] `docs/arc42/04-loesungsstrategie.md` — two Eighth/Ninth-Round Leitentscheidungen: persistent Frame Room (symmetric B + Crank gestures with a B-release arming condition; B-release exit removed); consolidated cursor-opposite overlay bar (picker no longer screen-centred).
+- [X] T082 [P] `docs/arc42/05-bausteinsicht.md` — `FrameManagementView` → room with `entered()`/exit lifecycle + `playdate.ui.gridview` + a per-position `thumbCache`; `Bauchbinde` gains a vertical anchor; `EditorRoom.draw` overlay section becomes one layout unit. Add "Seit Spec 010 (Eighth/Ninth Round)" clauses.
+- [X] T083 `docs/arc42/06-laufzeitsicht.md` — **(a) backfill** the Spec-010 sequences still missing since T052: layer cycling (B + Up/Down), tile picker (Crank, no B), Frame-Verwaltung enter/exit. **(b) new**: "Frame Room enter (B + Crank backward) → grid nav → A mark → D-Pad move (n× `swapFrames` + `onFramesReindexed`) → system menu delete (`confirmingDelete` → `confirmDelete` → `recordDeleteFrame`) / duplicate (`{inserted}`) → exit (armed; B + Crank forward) → `EditorRoom:entered()` clamps `currentFrame`"; "overlay bar: cursor zone → compose content → draw cursor-opposite".
+- [X] T084 [P] `docs/arc42/07-verteilungssicht.md` — one line: Eighth/Ninth Round = **N/A** (no build / packaging / deployment change) — corrects the imprecise "Kapitel 6/7 offen" note from T052 (only Kap. 6 was open).
+- [X] T085 [P] `docs/arc42/08-querschnittliche-konzepte.md` — overlay concept (one consolidated cursor-opposite bar; `UndoPrompt` a separate coordinated layer); gesture concept (symmetric B + Crank with an arming boolean); the Frame Room system menu mirrors `SelectionRoom`.
+- [X] T086 `docs/arc42/adr/ADR-048-Frame-Verwaltung-persistenter-Room.md` (NEW) + `docs/arc42/09-architekturentscheidungen.md` §9.36 short entry — persistent room; B + Crank in/out; B-release exit removed (retires the c2cbb6f dead-end fix); exit armed by `bReleasedSinceEnter`; reorder = sequential adjacent `swapFrames` (keeps Spec 011's `{swapped}` payload valid); thumbnail grid via `playdate.ui.gridview`; **system menu "delete frame" + "duplicate frame"**, delete reuses the `SelectionRoom` confirm-dialog pattern (Ninth Round — overturns the earlier "no room-local system menu"); A is a mark/unmark toggle; shake stays inactive (Spec 011 FR-010); consequence: new `{ inserted }` `remapFrames` payload. Include the device-tuned notes from T093.
+- [X] T087 `docs/arc42/adr/ADR-049-Konsolidierte-Overlay-Leiste.md` (NEW) + `docs/arc42/09-architekturentscheidungen.md` §9.37 short entry — one region on the cursor-opposite edge for label + picker filmstrip + "Tile N picked" toast + status; picker no longer screen-centred; `Bauchbinde` vertical anchor; `UndoPrompt` (Spec 011) a separate coordinated layer; anchor logic is a pure function gated by `SC-008`.
+- [X] T088 [P] `docs/arc42/10-qualitaetsanforderungen.md` — QS: Usability (the overlay never covers the cursor's tile — `SC-008`); Performance (`thumbCache` build < 1 frame on entry, partial invalidation — R-33); Robustness (deterministic room exit via arming — R-32).
+- [X] T089 [P] `docs/arc42/11-risiken-und-technische-schulden.md` — R-32 (crank residual on entry vs. the forward-only exit → arming boolean + single crank API + headless test), R-33 (thumbnail render cost → cache + partial invalidation + device measurement), R-34 (overlay layout bug hides content → pure anchor/region functions + `SC-008` gate).
 
 ### Architecture review & gates
 
@@ -536,17 +536,17 @@ Each task completes when:
 
 - **Phase 9**: T061 [P] ∥ T062; then T063 → T064 (same file, sequential); T065 [P] after T062.
 - **Phase 10**: T066 → T067; then T068 (state skeleton) → T069 → T070 → T071 → T072 → T073 → T074 → T075 → T076 → T077 (all one file, sequential); T078 / T079 / T080 [P] after T077.
-- **Phase 11**: T081, T082, T084, T085, T088, T089 [P] (distinct arc42 files); T086 then T087 (both touch `arc42/09` — sequential); T083 after T082; T090 after Phase 10; T091 → T092 gates; T093 / T094 manual; T095 after T081–T089; T096 [P].
+- **Phase 11**: T081, T082, T084, T085, T088, T089 [P] (distinct arc42 files); T086 then T087 (both touch `docs/arc42/09` — sequential); T083 after T082; T090 after Phase 10; T091 → T092 gates; T093 / T094 manual; T095 after T081–T089; T096 [P].
 
 ### Parallel example — Phase 11 arc42
 
 ```text
-Task: "arc42/04-loesungsstrategie.md — 2 Leitentscheidungen (T081)"
-Task: "arc42/05-bausteinsicht.md — FrameManagementView lifecycle + gridview; Bauchbinde anchor (T082)"
-Task: "arc42/07-verteilungssicht.md — Eighth/Ninth Round = N/A (T084)"
-Task: "arc42/08-querschnittliche-konzepte.md — overlay + gesture concepts (T085)"
-Task: "arc42/10-qualitaetsanforderungen.md — SC-008 / thumbnail perf / deterministic exit (T088)"
-Task: "arc42/11-risiken-und-technische-schulden.md — R-32/R-33/R-34 (T089)"
+Task: "docs/arc42/04-loesungsstrategie.md — 2 Leitentscheidungen (T081)"
+Task: "docs/arc42/05-bausteinsicht.md — FrameManagementView lifecycle + gridview; Bauchbinde anchor (T082)"
+Task: "docs/arc42/07-verteilungssicht.md — Eighth/Ninth Round = N/A (T084)"
+Task: "docs/arc42/08-querschnittliche-konzepte.md — overlay + gesture concepts (T085)"
+Task: "docs/arc42/10-qualitaetsanforderungen.md — SC-008 / thumbnail perf / deterministic exit (T088)"
+Task: "docs/arc42/11-risiken-und-technische-schulden.md — R-32/R-33/R-34 (T089)"
 ```
 
 ## Eighth + Ninth Round — Audit Evidence Applicability
@@ -568,7 +568,7 @@ Task: "arc42/11-risiken-und-technische-schulden.md — R-32/R-33/R-34 (T089)"
 | Constitution V — Gate 1 (headless) | **T091** | New sections T065 / T078 / T079 / T080 green; "ALLE TESTS BESTANDEN" |
 | Constitution V — Gate 2 (`buildNumber` +1, `pdc`) | **T060, T066/T079-checkpoints, T092** | `buildNumber` 37 → 38 → 39 → 40; `pdc` clean |
 | Manual simulator / hardware integration | **T093, T094** — **Open** until run | Owner: Merlin. quickstart Scenario 4 + 8; device thumbnail-build FPS (R-33), no false exit from crank residual (R-32), overlay never covers the cursor (SC-008). Re-eval trigger: implementation complete |
-| `docs/architecture/` evidence path | **Done (convention)** | Satisfied via `arc42/` per Constitution III, as in earlier rounds |
+| `docs/architecture/` evidence path | **Done (convention)** | Satisfied via `docs/arc42/` per Constitution III, as in earlier rounds |
 
 ---
 
@@ -584,7 +584,7 @@ Task: "arc42/11-risiken-und-technische-schulden.md — R-32/R-33/R-34 (T089)"
 
 - [X] T097 [US5] `Source/EditorRoom.lua` — new constant `PICKER_ACTIVATE_DEGREES = 360` + state `pickerArmDegrees = 0`. `handleCrank` no-B branch: set `lastActivityMs` on any `change ~= 0`; while `not pickerVisible`, `pickerArmDegrees += change` and `math.abs(pickerArmDegrees) >= PICKER_ACTIVATE_DEGREES` → open (`pickerVisible`, reset both accumulators, `return` — opening turn selects no tile); while `pickerVisible`, the unchanged `crankAccumDegrees` / `PICKER_DEGREES_PER_TILE` stepping. Reset `pickerArmDegrees` in the B branch, the `pickerUntilMs` auto-hide (`update()`), and `entered()`. CR-01 intact (no-B branch uses only `getCrankChange()`).
 - [X] T098 [P] [US5] `tests/headless_tests.lua` — picker section: `openPickerWithFullTurn()` helper; new assertions — jiggle (+90/−90 ×4, sum 0) does not open; 270° partial turn does not open; +90° more (sum 360°) opens with no tile selected; existing picker sections ("verdeckte Kacheln", "Bild ohne Zelle=1") open via a full turn before their 30° steps.
-- [X] T099 Docs pulled through: `spec.md` (FR-025 / SC-007 / Clarifications Session 2026-09-07 / "ten rounds" / Fourth-Round Q&A note), `research.md` (R10 decision block + CR-01 bullet + Summary Table + Status), `data-model.md` (Crank transition note), `contracts/frame-room-and-overlay.md` (EditorRoom "Picker activation" row + header/status), `quickstart.md` (Scenario 7 steps 0a/0b + 2 Troubleshooting rows + Validation Checklist + Status), `plan.md` (Principle I bullet + summary item 5 + "Tenth-Round Update" section), `arc42/adr/ADR-042` (*Nachtrag (10. Runde)* + Status + table row + impl detail), `arc42/09-architekturentscheidungen.md` (§9.30 revised).
+- [X] T099 Docs pulled through: `spec.md` (FR-025 / SC-007 / Clarifications Session 2026-09-07 / "ten rounds" / Fourth-Round Q&A note), `research.md` (R10 decision block + CR-01 bullet + Summary Table + Status), `data-model.md` (Crank transition note), `contracts/frame-room-and-overlay.md` (EditorRoom "Picker activation" row + header/status), `quickstart.md` (Scenario 7 steps 0a/0b + 2 Troubleshooting rows + Validation Checklist + Status), `plan.md` (Principle I bullet + summary item 5 + "Tenth-Round Update" section), `docs/arc42/adr/ADR-042` (*Nachtrag (10. Runde)* + Status + table row + impl detail), `docs/arc42/09-architekturentscheidungen.md` (§9.30 revised).
 - [X] T100 Constitution V gates: `lua tests/headless_tests.lua` → "ALLE TESTS BESTANDEN"; `Source/pdxinfo` `buildNumber` 40 → 41; `pdc Source "Hans Dither.pdx"` → exit 0. Commit.
 - [ ] T101 **(Open — owner: Merlin, hardware)** on device: (1) a slow full turn opens the picker reliably (no stutter from 0° frames at very slow speed); (2) slow one-directional drift does **not** falsely open it; (3) the full crank turn triggers **no** false shake / Spec 011 undo prompt while opening. Record outcomes in ADR-042 *Nachtrag (10. Runde)*.
 

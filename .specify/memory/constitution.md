@@ -1,20 +1,17 @@
 <!--
 Sync Impact Report
-- Version change: 1.2.0 → 1.3.0
-- Modified principles: V. Testpflicht (NICHT VERHANDELBAR) — Gate 2
-  materiell erweitert, kein Titel-/Nummernwechsel
-- Added sections: keine neue Section (bestehendes Gate 2 innerhalb
-  Prinzip V erweitert)
+- Version change: 1.3.0 → 1.4.0
+- Modified principles: III. Architekturdokumentation in arc42 — Ort
+  `arc42/` → `docs/arc42/` (Spec 021), Inhalt unverändert
+- Added sections: Prinzip VI. Spec Kit, arc42 und Diagramme (Regel des
+  Nutzers für alle Repos, sinngemäß aus Pocket Concierge, Prinzip VIII)
 - Removed sections: keine
-- Modified sections:
-  - Prinzip V, Gate 2: `Source/pdxinfo`s `buildNumber` MUSS vor jedem
-    `pdc`-Build, der eine Code-Änderung gegen Simulator/Hardware testet,
-    um genau 1 erhöht werden — nicht nur bei Releases. Blockierklausel
-    und Begründung entsprechend ergänzt (nachvollziehbare Testläufe).
+- Modified sections: Entwicklungs-Workflow (Prüfung gegen I–VI)
 - Templates requiring updates:
   - ✅ .specify/templates/plan-template.md (Constitution Check generisch, kompatibel)
-  - ✅ .specify/templates/spec-template.md (keine constitution-spezifischen Pflichtabschnitte nötig)
-  - ✅ .specify/templates/tasks-template.md (Verifikationsphase deckt Build-Gate bereits ab; buildNumber-Schritt ist Teil des bestehenden Gate-2-Tasks, kein neuer Task-Typ nötig)
+  - ✅ .specify/templates/spec-template.md (keine Diagrammpflicht, kompatibel)
+  - ✅ .specify/templates/tasks-template.md (kompatibel)
+  - ✅ CLAUDE.md, AGENTS.md (Abschnitt „Diagramme“)
 - Follow-up TODOs: keine
 -->
 
@@ -57,7 +54,7 @@ eigene Parser und machen den Editor unabhängig vom Pulp-Ökosystem.
 
 ### III. Architekturdokumentation in arc42
 
-Die Architektur wird in `arc42/` auf Deutsch gepflegt. Jede
+Die Architektur wird in `docs/arc42/` auf Deutsch gepflegt. Jede
 Architekturentscheidung (insbesondere SDK-Nutzung, Formatentscheidungen,
 Modulschnitte) MUSS als Architekturentscheidung in Kapitel 9 festgehalten
 werden. Bei Änderungen am Systemverhalten MÜSSEN die betroffenen
@@ -120,6 +117,26 @@ Testläufe nachvollziehbar auseinanderhaltbar — ohne sie lässt sich im
 Nachhinein nicht rekonstruieren, welcher Build welchem Testergebnis
 zugrunde lag.
 
+### VI. Spec Kit, arc42 und Diagramme
+
+Dieses Repo arbeitet mit Spec Kit und beschreibt seine Architektur als
+arc42 unter `docs/arc42/`, ein Kapitel je Markdown-Datei. Alle Grafiken
+MÜSSEN als PlantUML mit C4-PlantUML aus der lokalen Kopie
+(`Tools/plantuml/c4/`) entstehen, direkt als ```` ```plantuml ````-Block
+im Markdown; Bilder oder eigene Diagrammdateien (`.puml`, `.png`, `.svg`)
+werden nicht eingecheckt. Strukturen als C4 (Kontext, Container,
+Komponente, Verteilung), Abläufe als Sequenz. Jedes Diagramm MUSS auf
+DIN A4 hochkant passen (höchstens 800 × 1200 px), ist eher vertikal, hat
+wenige Elemente und zeigt das Warum statt Implementierungsdetails, die in
+den Text gehören. Gerendert wird nur lokal, in der CI „Docs“ und beim Bau
+der Architektur-Seite, nie über einen fremden Online-Renderer. Mermaid
+ist nicht erlaubt; die CI prüft Renderbarkeit, Format und dass kein
+Mermaid vorkommt.
+
+Begründung: Regel des Nutzers für alle Repos. Eine Diagrammsprache mit
+lokaler, festgelegter Renderkette macht die Doku überall gleich lesbar,
+prüfbar und unabhängig von fremden Diensten.
+
 ## Technische Randbedingungen
 
 - Sprache/Runtime: Lua auf Playdate (Device und Simulator), Build über
@@ -148,7 +165,7 @@ zugrunde lag.
 
 - Änderungen folgen dem Spec-Kit-Ablauf: Constitution → Spec → Plan →
   Tasks → Implementierung.
-- Jede Feature-Spezifikation MUSS gegen die Prinzipien I–V geprüft
+- Jede Feature-Spezifikation MUSS gegen die Prinzipien I–VI geprüft
   werden (Constitution Check im Plan); Verstöße erfordern eine explizit
   dokumentierte Begründung oder eine Anpassung des Designs.
 - Verifikation erfolgt zweistufig: automatisiert über die Test-Gates aus
@@ -169,4 +186,4 @@ unter `.specify/templates/` auf Konsistenz. Reviews von Plans und Specs
 MÜSSEN die Einhaltung der Prinzipien verifizieren; nicht begründbare
 Komplexität wird abgelehnt.
 
-**Version**: 1.3.0 | **Ratified**: 2026-07-03 | **Last Amended**: 2026-08-09
+**Version**: 1.4.0 | **Ratified**: 2026-07-03 | **Last Amended**: 2026-11-30

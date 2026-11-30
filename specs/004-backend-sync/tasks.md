@@ -15,7 +15,7 @@
 
 ## Path Conventions
 
-Single project (Playdate-Lua) + kleine additive Erweiterung des bestehenden Backends: Quellcode unter `Source/`, Tests unter `tests/`, Backend unter `backend/` (Spec 005), Architektur-Doku unter `arc42/`, Feature-Doku unter `specs/004-backend-sync/`.
+Single project (Playdate-Lua) + kleine additive Erweiterung des bestehenden Backends: Quellcode unter `Source/`, Tests unter `tests/`, Backend unter `backend/` (Spec 005), Architektur-Doku unter `docs/arc42/`, Feature-Doku unter `specs/004-backend-sync/`.
 
 ---
 
@@ -105,8 +105,8 @@ Single project (Playdate-Lua) + kleine additive Erweiterung des bestehenden Back
 
 **Purpose**: Architektur-Dokumentation, Sicherheits-Review, offene Risiken
 
-- [ ] T025 [P] arc42-Ist-Kapitel aktualisieren: `arc42/04-loesungsstrategie.md` (Abschnitt 4.4 "Nicht-Ziele" — Zeilen "Kein Cloud-Sync"/"Keine Netzwerk-... funktionen" entfernen/historisieren, siehe Constitution v1.2.0 Sync Impact Report), `arc42/05-bausteinsicht.md` (neuer Baustein `SyncService`), `arc42/06-laufzeitsicht.md` (Laufzeitszenarien Pairing/Upload/Statuscheck), `arc42/08-querschnittliche-konzepte.md` (Authentifizierung via gerätegenerierter PIN, Netzwerkkommunikation/Coroutine-Pflicht), `arc42/10-qualitaetsanforderungen.md` (SC-001–SC-006), `arc42/11-risiken-und-technische-schulden.md` (R-17 PIN-Caching, R-18 Multipart-Boundary, R-19 Contract-Doku-Diskrepanz, R-20 Migrationsreihenfolge) — Evidenz: Feature-Branch-Diff (Constitution III)
-- [ ] T026 [P] ADRs dokumentieren in `arc42/adr/`: `ADR-021-QR-basiertes-Pairing.md`, `ADR-022-Geraeteseitige-PIN.md`, `ADR-023-Backend-Integration.md`, `ADR-024-Offline-Queue.md`, `ADR-029-Crank-Geste-statt-System-Menue.md`, `ADR-030-Update-in-place-Re-Sync.md` — Status: umgesetzt
+- [ ] T025 [P] arc42-Ist-Kapitel aktualisieren: `docs/arc42/04-loesungsstrategie.md` (Abschnitt 4.4 "Nicht-Ziele" — Zeilen "Kein Cloud-Sync"/"Keine Netzwerk-... funktionen" entfernen/historisieren, siehe Constitution v1.2.0 Sync Impact Report), `docs/arc42/05-bausteinsicht.md` (neuer Baustein `SyncService`), `docs/arc42/06-laufzeitsicht.md` (Laufzeitszenarien Pairing/Upload/Statuscheck), `docs/arc42/08-querschnittliche-konzepte.md` (Authentifizierung via gerätegenerierter PIN, Netzwerkkommunikation/Coroutine-Pflicht), `docs/arc42/10-qualitaetsanforderungen.md` (SC-001–SC-006), `docs/arc42/11-risiken-und-technische-schulden.md` (R-17 PIN-Caching, R-18 Multipart-Boundary, R-19 Contract-Doku-Diskrepanz, R-20 Migrationsreihenfolge) — Evidenz: Feature-Branch-Diff (Constitution III)
+- [ ] T026 [P] ADRs dokumentieren in `docs/arc42/adr/`: `ADR-021-QR-basiertes-Pairing.md`, `ADR-022-Geraeteseitige-PIN.md`, `ADR-023-Backend-Integration.md`, `ADR-024-Offline-Queue.md`, `ADR-029-Crank-Geste-statt-System-Menue.md`, `ADR-030-Update-in-place-Re-Sync.md` — Status: umgesetzt
 - [ ] T027 [P] Security-Review-Dokument erstellen: `docs/architecture/security-review-sync.md` mit Checkliste: PIN-Generierung/Caching-Risiko (R-17), HTTPS-Erzwingung (bereits Spec 005), Autorisierung pro Request, Multipart-Boundary-Kollisionsrisiko (R-18)
 - [ ] T028 Multipart-Boundary-Kollisionsschutz in `Source/SyncService.lua`: entweder hinreichend zufälligen/langen Boundary-String sicherstellen und bewusst als akzeptiertes Restrisiko in `docs/architecture/security-review-sync.md` dokumentieren, oder Escaping/Prüfung ergänzen (Open-Punkt aus plan.md, Owner: Projektinhaber)
 - [ ] T029 [P] Follow-up-Notiz in `specs/005-backend-service/contracts/backend-api.md`: Hinweis ergänzen, dass die dort beschriebene X-UID/X-PIN-Header-Alternative für `/upload` (E-04) im tatsächlichen Code nicht existiert (research.md R5) — kein Code-Fix, nur Dokumentationskorrektur außerhalb des 004-Scopes
@@ -136,7 +136,7 @@ Phase 7 (Validation) → braucht alle vorherigen Phasen
 - US1 → braucht T001–T008 (Setup + Foundational)
 - US2 → braucht US1 (Verknüpfung muss funktionieren, `paired == true`) + T014–T022; Backend-Erweiterung (T014–T016) kann parallel zur Playdate-seitigen Implementierung (T017–T022) laufen
 - US3 → braucht US2 (mind. ein erfolgreicher Upload zum Verifizieren); ansonsten keine neue Implementierung (Spec 005)
-- Phase 6 (arc42/ADRs/Security) → kann parallel zu Phase 4/5 laufen
+- Phase 6 (docs/arc42/ADRs/Security) → kann parallel zu Phase 4/5 laufen
 - Phase 7 (Validation) → braucht alle Phasen 1–6
 
 ## Parallel Execution Examples
@@ -157,8 +157,8 @@ Phase 7 (Validation) → braucht alle vorherigen Phasen
 ## Audit-Evidenz-Checkpoints (iSAQB-Preset)
 
 - [ ] Architektur-Sichten aktualisiert: T025 (arc42 Kap. 4/5/6/8/10/11) — Evidenz: Feature-Branch-Diff
-- [ ] ADRs gepflegt: T026 (AD-021, AD-022, AD-023, AD-024, AD-029, AD-030) — Evidenz: `arc42/adr/`
-- [ ] Risiko-/Schulden-Review: T025 (R-17 PIN-Caching, R-18 Multipart-Boundary, R-19 Contract-Doku-Diskrepanz, R-20 Migrationsreihenfolge) — Evidenz: `arc42/11-risiken-und-technische-schulden.md`
+- [ ] ADRs gepflegt: T026 (AD-021, AD-022, AD-023, AD-024, AD-029, AD-030) — Evidenz: `docs/arc42/adr/`
+- [ ] Risiko-/Schulden-Review: T025 (R-17 PIN-Caching, R-18 Multipart-Boundary, R-19 Contract-Doku-Diskrepanz, R-20 Migrationsreihenfolge) — Evidenz: `docs/arc42/11-risiken-und-technische-schulden.md`
 - [ ] Secure-Architecture: T027 (Security-Review-Dokument) — Evidenz: `docs/architecture/security-review-sync.md` + quickstart.md Validierungsprotokoll
 - [ ] Offener Punkt (Open): Multipart-Boundary-Kollisionsschutz — T028, Owner: Projektinhaber, Follow-up: `Source/SyncService.lua` Boundary-Generierung, Re-Evaluation: vor erstem produktivem Upload großer PDI-Dateien
 - [ ] Offener Punkt (Open): Contract-Doku-Korrektur Spec 005 (X-UID/X-PIN) — T029, Owner: Projektinhaber, Follow-up: separates Ticket außerhalb 004, Re-Evaluation: nächste Backend-Iteration
@@ -169,12 +169,12 @@ Phase 7 (Validation) → braucht alle vorherigen Phasen
 
 ## Architecture Governance Tasks
 
-- [ ] T033 [P] ADR-Template für AD-021 erstellen: Entscheidung für QR-basiertes Pairing, Kontext (Playdate ohne Tastatur), Alternativen (manuelle UID-Eingabe wie Spec 005), Konsequenzen — in `arc42/adr/ADR-021-QR-basiertes-Pairing.md`
-- [ ] T034 [P] ADR-Template für AD-022 erstellen: Geräteseitig generierte PIN statt Nutzer-PIN, Begründung (kein Tastatur-Input nötig, lokales Caching) — in `arc42/adr/ADR-022-Geraeteseitige-PIN.md`
-- [ ] T035 [P] ADR-Template für AD-023 erstellen: Backend-Integration — überwiegende Wiederverwendung von Spec 005, Grenzen der additiven Erweiterung — in `arc42/adr/ADR-023-Backend-Integration.md`
-- [ ] T036 [P] ADR-Template für AD-024 erstellen: Offline-Queue vereinfacht auf Einzelbild-Zustand (`pendingUpload`) — in `arc42/adr/ADR-024-Offline-Queue.md`
-- [ ] T037 [P] ADR-Template für AD-029 erstellen: Crank-Geste statt System-Menü-Eintrag, SDK-3-Slot-Limit als Auslöser, verworfene Alternativen (Menüpunkt ersetzen, Options-Menu-Item) — in `arc42/adr/ADR-029-Crank-Geste-statt-System-Menue.md`
-- [ ] T038 [P] ADR-Template für AD-030 erstellen: Update-in-place bei Re-Sync via client-seitiger Bild-ID, Advisor-Review als Auslöser, verworfene Alternative (Duplikat-Verhalten) — in `arc42/adr/ADR-030-Update-in-place-Re-Sync.md`
+- [ ] T033 [P] ADR-Template für AD-021 erstellen: Entscheidung für QR-basiertes Pairing, Kontext (Playdate ohne Tastatur), Alternativen (manuelle UID-Eingabe wie Spec 005), Konsequenzen — in `docs/arc42/adr/ADR-021-QR-basiertes-Pairing.md`
+- [ ] T034 [P] ADR-Template für AD-022 erstellen: Geräteseitig generierte PIN statt Nutzer-PIN, Begründung (kein Tastatur-Input nötig, lokales Caching) — in `docs/arc42/adr/ADR-022-Geraeteseitige-PIN.md`
+- [ ] T035 [P] ADR-Template für AD-023 erstellen: Backend-Integration — überwiegende Wiederverwendung von Spec 005, Grenzen der additiven Erweiterung — in `docs/arc42/adr/ADR-023-Backend-Integration.md`
+- [ ] T036 [P] ADR-Template für AD-024 erstellen: Offline-Queue vereinfacht auf Einzelbild-Zustand (`pendingUpload`) — in `docs/arc42/adr/ADR-024-Offline-Queue.md`
+- [ ] T037 [P] ADR-Template für AD-029 erstellen: Crank-Geste statt System-Menü-Eintrag, SDK-3-Slot-Limit als Auslöser, verworfene Alternativen (Menüpunkt ersetzen, Options-Menu-Item) — in `docs/arc42/adr/ADR-029-Crank-Geste-statt-System-Menue.md`
+- [ ] T038 [P] ADR-Template für AD-030 erstellen: Update-in-place bei Re-Sync via client-seitiger Bild-ID, Advisor-Review als Auslöser, verworfene Alternative (Duplikat-Verhalten) — in `docs/arc42/adr/ADR-030-Update-in-place-Re-Sync.md`
 
 ---
 

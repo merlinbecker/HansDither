@@ -5,7 +5,7 @@
 Alle Punkte gegen den tatsächlichen Ist-Zustand des Codes verifiziert
 (`Source/ImageStoreCodec.lua`, `Source/ImageStore.lua`, `Source/EditorRoom.lua`,
 `Source/RoomOperation.lua`, `backend/includes/*.php`, `backend/public/*.php`,
-`arc42/09-architekturentscheidungen.md`) — nicht nur gegen spec.md, gemäß dem
+`docs/arc42/09-architekturentscheidungen.md`) — nicht nur gegen spec.md, gemäß dem
 projektweiten Grundsatz "gegen den echten Code verifizieren statt gegen
 Annahmen" (Constitution Prinzip I, analog auf Backend-Code angewendet;
 etabliertes Muster aus Spec 007 research.md).
@@ -14,7 +14,7 @@ etabliertes Muster aus Spec 007 research.md).
 
 ## R1: AD-005 "Tile-Kompaktierung vor Save" existiert bereits — ist aber seit v0.3.0 nicht mehr umgesetzt
 
-**Befund**: `arc42/09-architekturentscheidungen.md` Abschnitt 9.5 dokumentiert
+**Befund**: `docs/arc42/09-architekturentscheidungen.md` Abschnitt 9.5 dokumentiert
 bereits eine Architekturentscheidung mit exakt diesem Inhalt:
 
 > AD-005: Tile-Kompaktierung vor Save — Status: umgesetzt — Entscheidung:
@@ -48,7 +48,7 @@ den jetzt echten Remap-Mechanismus), analog zum bestehenden Präzedenzfall
 AD-017 ("ersetzt AD-003 und AD-004" — Status-Zeile wird in-place geändert,
 kein neues ADR-Dokument für dieselbe Kernentscheidung). Die konkrete
 Formulierung wird als Planungsartefakt hier festgehalten und bei der
-Umsetzung in `arc42/09-architekturentscheidungen.md` übernommen (siehe
+Umsetzung in `docs/arc42/09-architekturentscheidungen.md` übernommen (siehe
 Abschnitt "Architecture Governance" unten).
 
 ---
@@ -350,4 +350,4 @@ Download-Endpunkt für Nutzer entfällt.
 | Tilemap-PNG (FR-011) | `Renderer::renderTilemapToPng()` (neu), `writePng()` verallgemeinert, `download.php` neue Route `tilemap` | NEU |
 | PDI-Download entfernen (FR-012/013/014) | `download.php` (`deliverPdi()` entfernt, `case 'pdi'` → 410), `index.php` (JSON-Feld/HTML-Spalte entfernt) | GEÄNDERT/ENTFERNT |
 | `frame_count` für Galerie | `index.php` (`handleImagesRequest()`/`showImagesPage()`, JSON-Datei lesen) | NEU (kein DB-Feld) |
-| Architektur-Doku | `arc42/09-architekturentscheidungen.md` AD-005 (aktualisiert), neues AD (Backend-Dateibenennung), `docs/architecture/security-review-backend.md` (neue Zeile) | GEPLANT (Umsetzung in Tasks-Phase) |
+| Architektur-Doku | `docs/arc42/09-architekturentscheidungen.md` AD-005 (aktualisiert), neues AD (Backend-Dateibenennung), `docs/architecture/security-review-backend.md` (neue Zeile) | GEPLANT (Umsetzung in Tasks-Phase) |

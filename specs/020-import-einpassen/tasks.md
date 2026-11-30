@@ -24,7 +24,7 @@
 
 ## Phase 4: Doku
 
-- [x] T010 [P] `arc42/adr/ADR-066-…`, Kap. 8 (Import), 9 (AD-066), 11 (R-53)
+- [x] T010 [P] `docs/arc42/adr/ADR-066-…`, Kap. 8 (Import), 9 (AD-066), 11 (R-53)
 - [x] T011 [P] `STEUERUNG.md` (Import-Abschnitt), `backend/TESTING.md`, Spec-Status
 
 ## Phase 5: Offen (Nutzer)

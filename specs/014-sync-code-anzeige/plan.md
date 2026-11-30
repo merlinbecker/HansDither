@@ -69,7 +69,7 @@ Source/
 ├── main.lua            # SyncService:tick() außerhalb des Auswahlscreens; Hooks isSelectionActive/isImageOpen
 └── pdxinfo             # buildNumber 45
 tests/headless_tests.lua
-arc42/…, arc42/adr/ADR-059…, ADR-060…, STEUERUNG.md, README.md
+docs/arc42/…, docs/arc42/adr/ADR-059…, ADR-060…, STEUERUNG.md, README.md
 ```
 
 **Structure Decision**: bestehende Struktur; keine neuen Module (die Queue ist klein genug für `SyncService`).
