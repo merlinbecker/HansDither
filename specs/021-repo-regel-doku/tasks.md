@@ -26,4 +26,4 @@
 ## Phase E: Doku und Abschluss
 
 - [X] T010 Kap. 2 (2.2, 2.4), AD-067 in Kap. 9, ADR-067; README-Hinweis
-- [ ] T011 Push, PR auf `main`, CI und CI „Docs“ grün
+- [X] T011 Push, PR auf `main` (#10), CI, Playdate build und Docs grün
