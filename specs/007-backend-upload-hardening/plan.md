@@ -96,7 +96,7 @@ Fehler-Anzeige auf dem Gerät
 |---|---|---|
 | I. SDK-First | Backend-Teil nicht anwendbar (läuft nicht auf dem Playdate SDK, identisch zur Begründung in Spec 005). Der kleine `SyncService.lua`-Teil (research.md R6) nutzt AUSSCHLIESSLICH bereits vorhandene SDK-Mechanismen weiter (bestehendes `httpPostAndWait`-Ergebnis, bestehendes `showStatus()`-Muster) — kein neuer SDK-Aufruf, keine neue API-Fläche. | PASS |
 | II. Native Formate & PDI | Verschärft nur die bestehende Prüfung nativer PDI-/JSON-Dateien (Spec 001); keine neuen Formate, kein Format-Wechsel. Die bereits vorhandene vollständige PDI-Parser-Validierung wird weiterverwendet statt dupliziert (research.md R3). | PASS |
-| III. arc42-Pflege | Umsetzungsschnitt aktualisiert `arc42/05-bausteinsicht.md` (Backend-Baustein: Validierungs-/Zähl-Erweiterung; SyncService: neuer `limit_reached`-Fehlerpfad), `arc42/06-laufzeitsicht.md` (neues Laufzeitszenario: Upload-Limit-Prüfung mit Row-Lock, End-zu-Ende bis zur Geräte-Anzeige), `docs/architecture/security-review-backend.md` (S-04 verifiziert, neue Einträge S-09..S-11) — als Tasks einzuplanen. | PASS (geplant) |
+| III. arc42-Pflege | Umsetzungsschnitt aktualisiert `docs/arc42/05-bausteinsicht.md` (Backend-Baustein: Validierungs-/Zähl-Erweiterung; SyncService: neuer `limit_reached`-Fehlerpfad), `docs/arc42/06-laufzeitsicht.md` (neues Laufzeitszenario: Upload-Limit-Prüfung mit Row-Lock, End-zu-Ende bis zur Geräte-Anzeige), `docs/architecture/security-review-backend.md` (S-04 verifiziert, neue Einträge S-09..S-11) — als Tasks einzuplanen. | PASS (geplant) |
 | IV. Einfachheit | Kein neues Datenbankfeld/keine neue Migration für den Zähl-Check (Wiederverwendung des bestehenden `users`-Datensatzes als Lock-Ziel statt eines neuen Zähler-Slots); Schema-Validierung als schlanke PHP-Funktion statt externer JSON-Schema-Bibliothek; PDI-Validierung wird NICHT dupliziert, da bereits vollständig vorhanden (research.md R3); Client-Fix ist eine einzelne neue `elseif`-Verzweigung je Funktion, kein neuer Abstraktionslayer (research.md R6). | PASS |
 | V. Testpflicht | Gilt für den `SyncService.lua`-Teil dieser Spec (research.md R6) — bereits ausgeführt: `lua tests/headless_tests.lua` (neuer Testfall "Upload-Limit erreicht (403)...") endet mit "ALLE TESTS BESTANDEN", `pdc Source ...pdx` baut ohne Fehler. Für den reinen Backend-Teil N/A (Prinzip V gilt nur für `Source/*.lua`), Verifikation dort über `curl`-Szenarien in quickstart.md/TESTING.md. | PASS |
 
@@ -187,7 +187,7 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     während `COUNT(*) WHERE uid = ?` innerhalb einer durch Row-Lock auf den
     UID-eigenen `users`-Datensatz serialisierten Transaktion sowohl korrekt
     als auch minimal-invasiv ist (kein Schema-Wechsel). Status: entschieden,
-    zu dokumentieren in `arc42/adr/ADR-033-Upload-Limit-Row-Lock.md` vor
+    zu dokumentieren in `docs/arc42/adr/ADR-033-Upload-Limit-Row-Lock.md` vor
     Implementierungs-Abschluss.
   - **AD-034** (NEU): "JSON-Schema-Validierung als schlanke PHP-Funktion
     statt externer JSON-Schema-Bibliothek" — Hintergrund: Die Struktur ist
@@ -195,10 +195,10 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     eine generische JSON-Schema-Bibliothek (z. B. `justinrainbow/json-
     schema`) wäre für dieses eine, stabile Format unverhältnismäßig
     (Constitution IV). Status: entschieden, zu dokumentieren in
-    `arc42/adr/ADR-034-JSON-Schema-ohne-Library.md`.
+    `docs/arc42/adr/ADR-034-JSON-Schema-ohne-Library.md`.
 - **Risiko-/Schulden-Review**: Neu zu beobachten — (1) Multi-Geräte-/
   Sybil-Umgehung des Pro-Gerät-Limits (aus spec.md Assumptions übernommen,
-  bewusst nicht Teil des Scopes) — in `arc42/11-risiken-und-technische-
+  bewusst nicht Teil des Scopes) — in `docs/arc42/11-risiken-und-technische-
   schulden.md` als neues, bewusst akzeptiertes Risiko eintragen. (2) Die
   neue Transaktionsklammer in `UploadHandler::handleUpload()` verlängert
   die Zeit, in der der `users`-Datensatz der UID gesperrt ist, geringfügig

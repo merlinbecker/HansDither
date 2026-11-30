@@ -116,5 +116,5 @@ nichts.
 - [ADR-044: Schüttel-Erkennung](ADR-044-Schuettel-Erkennung-Accelerometer.md)
 - [ADR-045: Undo-Modell — 3 Schritte, sitzungslokal](ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md)
 - [ADR-032: Reset-Frame statt Delete-Frame im Menü](ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md) (`SelectionRoom`-Bestätigungsmuster, hier wiederverwendet)
-- [specs/011-shake-to-undo/research.md: R5, R7](../../specs/011-shake-to-undo/research.md)
-- [specs/011-shake-to-undo/spec.md: FR-012, FR-013, FR-015, FR-016](../../specs/011-shake-to-undo/spec.md)
+- [specs/011-shake-to-undo/research.md: R5, R7](../../../specs/011-shake-to-undo/research.md)
+- [specs/011-shake-to-undo/spec.md: FR-012, FR-013, FR-015, FR-016](../../../specs/011-shake-to-undo/spec.md)

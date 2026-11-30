@@ -65,5 +65,5 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-031: Pause-Ansicht via setMenuImage](ADR-031-Pause-Ansicht-setMenuImage.md)
-- [specs/006-editor-ui-polish/research.md: R7](../../specs/006-editor-ui-polish/research.md)
-- [specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md: CR-08](../../specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md)
+- [specs/006-editor-ui-polish/research.md: R7](../../../specs/006-editor-ui-polish/research.md)
+- [specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md: CR-08](../../../specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md)

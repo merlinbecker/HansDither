@@ -106,7 +106,7 @@ Anmerkung: Die im Meeting offene Frage zur Zielaufloesung ist geklaert — die P
   *Gegenmassnahme:* reine Anker-/Region-Funktionen, SC-008-Headless-Gate ueber
   alle Cursorzeilen + Picker-sichtbar-Fall; Undo-Dialog auf eigener Schicht.
   **Mitigiert im Design.**
-- **T-08 (aufgeloest) Spec-010-Laufzeitsicht-Rueckstand.** `arc42/06` fuehrte
+- **T-08 (aufgeloest) Spec-010-Laufzeitsicht-Rueckstand.** `docs/arc42/06` fuehrte
   seit Spec 010 keine Sequenzen fuer Ebenen-Cyclen / Tile-Picker /
   Frame-Verwaltung. Mit §6.17/§6.18 nachgezogen (die aelteren Punkte sind
   ueber §6.3/§6.14/§6.15 abgedeckt; Frame-Room + Overlay jetzt explizit).

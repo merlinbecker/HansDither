@@ -90,7 +90,7 @@ und den neuen E-08b aus `specs/005-backend-service/contracts/backend-api.md`.
 |---|---|---|
 | I. SDK-First | `pruneUnusedTiles()` nutzt ausschließlich bereits im Projekt verwendete Imagetable-Aufrufe (`imagetable.new/getImage/setImage/getLength`), kein neuer SDK-Baustein. Backend-Teil ist nicht anwendbar (kein Playdate-SDK-Code, identisch zur Begründung in Spec 005/007). | PASS |
 | II. Native Formate & PDI | Setzt die Constitution-Vorgabe "Tiles MÜSSEN vor dem Speichern via Hashing dedupliziert werden" direkt um — genauer: vervollständigt sie um die bislang fehlende Bereinigungshälfte (nicht mehr referenzierte Tiles entfernen), die seit dem PDI-Umstieg (AD-017) als offener Punkt im Code stand (research.md R1, Kommentar "T014"). Kein neues Format, kein Format-Wechsel. | PASS |
-| III. arc42-Pflege | Umsetzungsschnitt aktualisiert `arc42/09-architekturentscheidungen.md` AD-005 (Status-Korrektur + neuer Bezug auf `ImageStoreCodec.lua`, research.md R1) und ergänzt ein neues AD für die Backend-Dateibenennung; `arc42/05-bausteinsicht.md`/`06-laufzeitsicht.md` (Save-Pfad-Erweiterung, neue Download-Route E-08b) und `docs/architecture/security-review-backend.md` (neue Zeile zur Dateinamens-Sanitisierung) — als Tasks in Phase 2 einzuplanen, analog zum etablierten Vorgehen aus Spec 007 (dort ebenfalls in `/speckit-plan` deklariert, in der Tasks-/Implementierungsphase geschrieben). | PASS (geplant) |
+| III. arc42-Pflege | Umsetzungsschnitt aktualisiert `docs/arc42/09-architekturentscheidungen.md` AD-005 (Status-Korrektur + neuer Bezug auf `ImageStoreCodec.lua`, research.md R1) und ergänzt ein neues AD für die Backend-Dateibenennung; `docs/arc42/05-bausteinsicht.md`/`06-laufzeitsicht.md` (Save-Pfad-Erweiterung, neue Download-Route E-08b) und `docs/architecture/security-review-backend.md` (neue Zeile zur Dateinamens-Sanitisierung) — als Tasks in Phase 2 einzuplanen, analog zum etablierten Vorgehen aus Spec 007 (dort ebenfalls in `/speckit-plan` deklariert, in der Tasks-/Implementierungsphase geschrieben). | PASS (geplant) |
 | IV. Einfachheit | Kein neues Datenbankfeld/keine neue Migration (Wiederverwendung von `client_image_id`, Ableitung von `frame_count` aus bereits vorhandener `frames.json` statt neuer Spalte, research.md R3/R5); Frame-PNGs ≥ 2 nutzen deterministische Pfade + `file_exists()` statt einer neuen Cache-Spalte; keine zusätzliche Live-State-Mutation im Editor, wo die bestehende Raum-Lebenszyklus-Garantie bereits ausreicht (research.md R2); `deliverPdi()` wird vollständig entfernt statt nur unerreichbar gemacht (kein toter Code, FR-014). | PASS |
 | V. Testpflicht | Gilt für den Lua-Teil (`Source/ImageStoreCodec.lua`) — vor Abschluss: `lua tests/headless_tests.lua` MUSS mit "ALLE TESTS BESTANDEN" enden (neue Testfälle für Bereinigung + Invariante `tileCount >= 2`, siehe quickstart.md A), `pdc Source ...pdx` MUSS fehlerfrei bauen. Für den reinen Backend-Teil N/A (Prinzip V gilt nur für `Source/*.lua`), Verifikation dort über `curl`-Szenarien in quickstart.md B (Erweiterung von `backend/TESTING.md`). | PASS (zu verifizieren bei Implementierung) |
 
@@ -203,7 +203,7 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     getroffene Entscheidung beim v0.3.0-Formatwechsel nicht mitgewandert
     ist — eine reine Dokumentationskorrektur eines bestehenden ADRs, kein
     neuer Trade-off. Status: entschieden, bei Implementierung in
-    `arc42/09-architekturentscheidungen.md` Abschnitt 9.5 zu übernehmen.
+    `docs/arc42/09-architekturentscheidungen.md` Abschnitt 9.5 zu übernehmen.
   - **AD-038** (NEU): "Backend-Dateinamen aus `client_image_id`
     (Sync-seitig bereits sanitisierter Projektname) statt aus einem neuen,
     separaten Namensfeld ableiten" — Hintergrund: `client_image_id` wird
@@ -212,7 +212,7 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     client_image_id)` — ein zusätzliches, aus `frames.json` geparstes
     `name`-Feld wäre eine zweite, redundante Wahrheitsquelle für dieselbe
     Information (Constitution IV, research.md R3). Status: entschieden, zu
-    dokumentieren in `arc42/adr/ADR-038-Backend-Dateibenennung-client-image-id.md`.
+    dokumentieren in `docs/arc42/adr/ADR-038-Backend-Dateibenennung-client-image-id.md`.
   - **Bewusst KEIN eigenes ADR**: "Tile-Bereinigung als reine
     Serialisierungs-Transformation statt Live-State-Mutation" — im
     spec.md-Architecture-Governance-Abschnitt als offener ADR-Kandidat

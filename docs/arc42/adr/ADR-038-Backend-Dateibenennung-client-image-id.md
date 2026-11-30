@@ -77,6 +77,6 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-005: Tile-Kompaktierung vor Save](../09-architekturentscheidungen.md)
-- [specs/009-tile-cleanup-png-export/research.md: R3/R4](../../specs/009-tile-cleanup-png-export/research.md)
-- [specs/009-tile-cleanup-png-export/data-model.md: Abschnitt 2](../../specs/009-tile-cleanup-png-export/data-model.md)
-- [specs/004-backend-sync/data-model.md: client_image_id](../../specs/004-backend-sync/plan.md)
+- [specs/009-tile-cleanup-png-export/research.md: R3/R4](../../../specs/009-tile-cleanup-png-export/research.md)
+- [specs/009-tile-cleanup-png-export/data-model.md: Abschnitt 2](../../../specs/009-tile-cleanup-png-export/data-model.md)
+- [specs/004-backend-sync/data-model.md: client_image_id](../../../specs/004-backend-sync/plan.md)

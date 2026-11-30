@@ -154,8 +154,8 @@ Source/
 │                         #   resetCurrentFrameToPrevious() entfernt, clearCurrentFrame() neu (R4)
 └── tests/headless_tests.lua  # GEÄNDERT: neue Testfälle für R1/R2/R3/R4
 
-arc42/                    # Kap. 5, 6, 9, 10, 11, 12 im selben Änderungsschnitt (siehe Architecture Governance)
-arc42/adr/                # NEU: ADR-035 (Zoom-Redraw-Cache), ADR-036 (Pixel-Rotation-Mechanik), ADR-037 (Clear Screen ersetzt Reset Frame)
+docs/arc42/                    # Kap. 5, 6, 9, 10, 11, 12 im selben Änderungsschnitt (siehe Architecture Governance)
+docs/arc42/adr/                # NEU: ADR-035 (Zoom-Redraw-Cache), ADR-036 (Pixel-Rotation-Mechanik), ADR-037 (Clear Screen ersetzt Reset Frame)
 ```
 
 **Structure Decision**: Kein neuer Room, keine neue Datei — alle drei User
@@ -193,7 +193,7 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     `buildWorkingImage()` etabliertes Muster) plus `changedCells`-Liste
     statt eines größeren Umbaus auf `playdate.graphics.sprite`-Dirty-Rects.
     Status: entschieden, dokumentiert in
-    `arc42/adr/ADR-035-Zoom-Room-Redraw-Cache.md`.
+    `docs/arc42/adr/ADR-035-Zoom-Room-Redraw-Cache.md`.
   - **AD-036** (NEU, **entschieden**): "Pixel-Rotation via Crank-Volldrehung
     ohne B, exakter Tabellen-Remap statt SDK-Bildtransformation" —
     Hintergrund: Crank-ohne-B ist im Pixel Room aktuell wirkungslos
@@ -203,7 +203,7 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     (research.md R3). Entscheidung: `getCrankChange()`-Akkumulator (analog
     `crankAccumDegrees`, Spec 006) plus direkter 16×16-Index-Remap
     (`new[r][c] = old[17-c][r]`). Status: entschieden, dokumentiert in
-    `arc42/adr/ADR-036-Pixel-Rotation-Index-Remap.md`.
+    `docs/arc42/adr/ADR-036-Pixel-Rotation-Index-Remap.md`.
   - **AD-037** (NEU, **entschieden**, Projektinhaber-Vorgabe): "'Clear
     Screen' ersetzt 'Reset Frame' vollständig im Systemmenü" — Hintergrund:
     Projektinhaber lässt die ursprüngliche Schutzidee für versehentlich
@@ -215,7 +215,7 @@ Keine Constitution-Verstöße — Tabelle entfällt.
     (`clearCurrentFrame()`, setzt aktiven Frame auf Basis-Index 1);
     `resetCurrentFrameToPrevious()` wird gelöscht. Status: entschieden,
     dokumentiert in
-    `arc42/adr/ADR-037-Clear-Screen-ersetzt-Reset-Frame.md`. Owner:
+    `docs/arc42/adr/ADR-037-Clear-Screen-ersetzt-Reset-Frame.md`. Owner:
     Projektinhaber.
 - **Risiko-/Schulden-Review**:
   - **Risiko**: Der genaue Ursachenbefund für die ursprünglich vermutete

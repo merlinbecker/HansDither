@@ -15,7 +15,7 @@
 
 ## Path Conventions
 
-Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter `arc42/`, Feature-Doku unter `specs/003-editor-animation-zoom/`.
+Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter `docs/arc42/`, Feature-Doku unter `specs/003-editor-animation-zoom/`.
 
 ---
 
@@ -117,10 +117,10 @@ Single project (Playdate-Lua): Quellcode unter `Source/`, Architektur-Doku unter
 **Purpose**: Altmodule entfernen, Messungen, Hardware-Check, Architektur-Evidenz (Constitution III / iSAQB)
 
 - [ ] T024 Altmodule entfernen und Verdrahtung bereinigen: `Source/TileRoom.lua`, `Source/TileRoomEditor.lua`, `Source/TileRoomPersistence.lua`, `Source/LoadRoom.lua`, `Source/LoadRoomGrid.lua`, `Source/PulpGameIO.lua`, `Source/PulpGameIOShared.lua`, `Source/PulpGameIOSave.lua`, `Source/PulpGameIOLoad.lua` löschen; Imports/Init-Aufrufe in `Source/main.lua` entfernen; Build (`pdc Source`) muss fehlerfrei durchlaufen — schließt den Open-Punkt aus Spec 002 (LoadRoom-Entfernung) und löst die Deprecation aus Spec 001 T026 ein
-- [ ] T025 Performance-/Speichermessung: quickstart.md Szenario 5 (12 Frames, intensives Detail-Malen; sheet.pdi/frames.json-Größen notieren); Befund in `specs/003-editor-animation-zoom/quickstart.md`; bei auffälligem Imagetable-Wachstum Vermerk an R-13 in `arc42/11-risiken-und-technische-schulden.md`
-- [ ] T026 Hardware-Check Crank (Open-Punkt aus plan.md): quickstart.md Szenario 6 auf dem Gerät (90°-Rastung, Zoomtrigger); Befund in `specs/003-editor-animation-zoom/quickstart.md`; bei Justierung neuen Tick-Wert in `Source/EditorRoom.lua` als Konstante dokumentieren und in `arc42/09-architekturentscheidungen.md` AD-019 nachtragen (Owner: Projektinhaber, Re-Evaluation: vor Release 0.3.0)
-- [X] T027 [P] arc42-Ist-Kapitel aktualisieren: `arc42/05-bausteinsicht.md` (EditorRoom + umgebaute Zoomräume, entfallene Module austragen), `arc42/06-laufzeitsicht.md` (Szenarien 6.2–6.4 neu: Malen, Frame-Wechsel, Zoomkette, Autosave), `arc42/08-querschnittliche-konzepte.md` (8.1 Input-Semantik neu; 8.2.1 duales Auflösungskonzept entfernen; 8.4 Tile-Lifecycle auf imageData), `arc42/10-qualitaetsanforderungen.md` (QS-03a/QS-12 austragen, Frame-Integritätsszenario ergänzen), `arc42/12-glossar.md` (Ist-Begriffe: Bild/Frame/Zoomräume 16×16, Pulp-Begriffe als historisch markieren) — Evidenz: Feature-Branch-Diff (Constitution III)
-- [X] T028 [P] `arc42/09-architekturentscheidungen.md` und `arc42/11-risiken-und-technische-schulden.md` pflegen: AD-016/AD-019 → "Status: umgesetzt"; AD-014/AD-015 → "Status: abgelöst durch AD-019/AD-016"; AD-002-Konsequenz (Tile-Picker) aktualisieren; R-11 und T-09 als erledigt austragen, Priorisierung in 11.4 anpassen
+- [ ] T025 Performance-/Speichermessung: quickstart.md Szenario 5 (12 Frames, intensives Detail-Malen; sheet.pdi/frames.json-Größen notieren); Befund in `specs/003-editor-animation-zoom/quickstart.md`; bei auffälligem Imagetable-Wachstum Vermerk an R-13 in `docs/arc42/11-risiken-und-technische-schulden.md`
+- [ ] T026 Hardware-Check Crank (Open-Punkt aus plan.md): quickstart.md Szenario 6 auf dem Gerät (90°-Rastung, Zoomtrigger); Befund in `specs/003-editor-animation-zoom/quickstart.md`; bei Justierung neuen Tick-Wert in `Source/EditorRoom.lua` als Konstante dokumentieren und in `docs/arc42/09-architekturentscheidungen.md` AD-019 nachtragen (Owner: Projektinhaber, Re-Evaluation: vor Release 0.3.0)
+- [X] T027 [P] arc42-Ist-Kapitel aktualisieren: `docs/arc42/05-bausteinsicht.md` (EditorRoom + umgebaute Zoomräume, entfallene Module austragen), `docs/arc42/06-laufzeitsicht.md` (Szenarien 6.2–6.4 neu: Malen, Frame-Wechsel, Zoomkette, Autosave), `docs/arc42/08-querschnittliche-konzepte.md` (8.1 Input-Semantik neu; 8.2.1 duales Auflösungskonzept entfernen; 8.4 Tile-Lifecycle auf imageData), `docs/arc42/10-qualitaetsanforderungen.md` (QS-03a/QS-12 austragen, Frame-Integritätsszenario ergänzen), `docs/arc42/12-glossar.md` (Ist-Begriffe: Bild/Frame/Zoomräume 16×16, Pulp-Begriffe als historisch markieren) — Evidenz: Feature-Branch-Diff (Constitution III)
+- [X] T028 [P] `docs/arc42/09-architekturentscheidungen.md` und `docs/arc42/11-risiken-und-technische-schulden.md` pflegen: AD-016/AD-019 → "Status: umgesetzt"; AD-014/AD-015 → "Status: abgelöst durch AD-019/AD-016"; AD-002-Konsequenz (Tile-Picker) aktualisieren; R-11 und T-09 als erledigt austragen, Priorisierung in 11.4 anpassen
 - [ ] T029 Lernbarkeitstest: quickstart.md Szenario 7 (SC-005, 5-Minuten-Test mit v0.2.0-kundigem Nutzer); Befund in `specs/003-editor-animation-zoom/quickstart.md`
 - [X] T030 Architektur-Review-Durchlauf: Umsetzung gegen contracts/editor-room.md (E-01–E-03, Eingabetabelle, Z-01–Z-03, Abschnitt 4 "Entfallende Schnittstellen") und den Constitution Check aus plan.md prüfen; Abweichungen im Abschnitt Constitution Check von `specs/003-editor-animation-zoom/plan.md` notieren; Secure-Architecture: N/A (lokale Editorfunktion, Begründung in plan.md)
 
@@ -158,8 +158,8 @@ Phase 1 → Phase 2 → US1 (P1) → US4 (P1) → US2 (P2) → US3 (P2) → Phas
 ## Audit-Evidenz-Checkpoints (iSAQB-Preset)
 
 - [X] Architektur-Sichten aktualisiert: T027 (arc42 Kap. 5/6/8/10/12) — Evidenz: Feature-Branch-Diff
-- [X] ADRs gepflegt: T028 (AD-016/AD-019 umgesetzt; AD-014/AD-015 abgelöst) — Evidenz: `arc42/09-architekturentscheidungen.md`
-- [ ] Risiko-/Schulden-Review: T025 (Imagetable-Wachstum → R-13) und T028 (R-11/T-09 austragen) — Evidenz: `arc42/11-risiken-und-technische-schulden.md` + Messbefund in quickstart.md
+- [X] ADRs gepflegt: T028 (AD-016/AD-019 umgesetzt; AD-014/AD-015 abgelöst) — Evidenz: `docs/arc42/09-architekturentscheidungen.md`
+- [ ] Risiko-/Schulden-Review: T025 (Imagetable-Wachstum → R-13) und T028 (R-11/T-09 austragen) — Evidenz: `docs/arc42/11-risiken-und-technische-schulden.md` + Messbefund in quickstart.md
 - [ ] Offener Punkt (Open): Crank-Rastung auf Hardware — T026; Owner: Projektinhaber, Follow-up: quickstart.md Szenario 6, Re-Evaluation: vor Release 0.3.0
 - [X] Architektur-Review: T030 — Evidenz: Notiz im plan.md Constitution Check
 - [X] Secure-Architecture: N/A — lokale Editorfunktion ohne Netzwerk/schutzbedürftige Daten (Begründung in plan.md, Architecture Governance)
@@ -181,4 +181,4 @@ Phase 1 → Phase 2 → US1 (P1) → US4 (P1) → US2 (P2) → US3 (P2) → Phas
 ## Phase 9: Convergence (2. Durchlauf)
 
 - [X] T038 Crank-Tick-Backlog in `Source/ZoomRoom.lua` und `Source/PixelRoom.lua` beheben: `playdate.getCrankTicks(4)` in jedem `update()` lesen und ohne gehaltenes B verwerfen (statt nur bei gehaltenem B zu lesen) — sonst entlädt sich ohne B aufgestauter Zähler beim ersten B-Frame in den Zoom-Akkumulator und der Trigger feuert verfrüht; Muster wie in `Source/EditorRoom.lua` per Contract Eingabetabelle/FR-009 (partial)
-- [X] T039 `Source/GameRoom.lua` entfernen und Schuld T-10 in `arc42/11-risiken-und-technische-schulden.md` austragen: einziges nicht importiertes Modul im Quellbaum, durch SelectionRoom ersetzt (AD-018), von keinem Artefakt gefordert per arc42 T-10 (unrequested)
+- [X] T039 `Source/GameRoom.lua` entfernen und Schuld T-10 in `docs/arc42/11-risiken-und-technische-schulden.md` austragen: einziges nicht importiertes Modul im Quellbaum, durch SelectionRoom ersetzt (AD-018), von keinem Artefakt gefordert per arc42 T-10 (unrequested)

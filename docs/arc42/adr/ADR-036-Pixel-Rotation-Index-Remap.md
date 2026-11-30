@@ -74,5 +74,5 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-035: Zoom-Room-Redraw-Cache](ADR-035-Zoom-Room-Redraw-Cache.md)
-- [specs/008-zoom-rotation-clearscreen/research.md: R2, R3](../../specs/008-zoom-rotation-clearscreen/research.md)
-- [specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md: PR-01..04](../../specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md)
+- [specs/008-zoom-rotation-clearscreen/research.md: R2, R3](../../../specs/008-zoom-rotation-clearscreen/research.md)
+- [specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md: PR-01..04](../../../specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md)

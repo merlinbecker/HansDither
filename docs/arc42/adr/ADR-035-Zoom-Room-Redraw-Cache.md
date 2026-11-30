@@ -86,5 +86,5 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-036: Pixel-Rotation via Index-Remap](ADR-036-Pixel-Rotation-Index-Remap.md)
-- [specs/008-zoom-rotation-clearscreen/research.md: R1](../../specs/008-zoom-rotation-clearscreen/research.md)
-- [specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md: ZR-01..03](../../specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md)
+- [specs/008-zoom-rotation-clearscreen/research.md: R1](../../../specs/008-zoom-rotation-clearscreen/research.md)
+- [specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md: ZR-01..03](../../../specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md)

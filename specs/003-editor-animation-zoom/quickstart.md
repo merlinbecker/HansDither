@@ -50,7 +50,7 @@ Manuelle Szenarien im Playdate Simulator; Crank-Rastung zusätzlich auf Hardware
 1. 12 Frames mit intensivem Detail-Malen (Pixel Room) füllen; Cursorbewegung, Malen und Frame-Wechsel in schneller Folge.
 2. **Erwartet**: Keine wahrnehmbare Verzögerung, keine verlorenen Eingaben (SC-004).
 3. Nach "save + exit": Größe von `saves/<id>/sheet.pdi` und `frames.json` notieren.
-4. **Befund hier protokollieren**; bei auffälligem Imagetable-Wachstum Vermerk an R-13 in `arc42/11-risiken-und-technische-schulden.md`.
+4. **Befund hier protokollieren**; bei auffälligem Imagetable-Wachstum Vermerk an R-13 in `docs/arc42/11-risiken-und-technische-schulden.md`.
 
 ## Szenario 6: Hardware-Check Crank (Open-Punkt aus plan.md)
 

@@ -94,5 +94,5 @@ die `BButtonDown`-Geste (kein stray Pixel) (`tests/headless_tests.lua`,
 
 ## Related
 - [ADR-039: Feste 3-Ebenen-Struktur](ADR-039-Feste-3-Ebenen-Struktur.md)
-- [specs/010-layer-management-with-transparency/research.md: R2](../../specs/010-layer-management-with-transparency/research.md)
-- [specs/010-layer-management-with-transparency/spec.md: FR-006..FR-011, Edge Case „Layer 1 Transparency“](../../specs/010-layer-management-with-transparency/spec.md)
+- [specs/010-layer-management-with-transparency/research.md: R2](../../../specs/010-layer-management-with-transparency/research.md)
+- [specs/010-layer-management-with-transparency/spec.md: FR-006..FR-011, Edge Case „Layer 1 Transparency“](../../../specs/010-layer-management-with-transparency/spec.md)

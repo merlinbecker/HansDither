@@ -85,4 +85,4 @@ Tile View per Halten B + Kurbel rueckwaerts (`EditorRoom.handleCrank`,
 - [ADR-039: Feste 3-Ebenen-Struktur](ADR-039-Feste-3-Ebenen-Struktur.md)
 - [ADR-040: Pixel-Transparenz im Tile](ADR-040-Pixel-Transparenz-im-Tile.md)
 - [ADR-032: Reset Frame statt Delete Frame im Menue](ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md)
-- [specs/010-layer-management-with-transparency/research.md: R3, R5](../../specs/010-layer-management-with-transparency/research.md)
+- [specs/010-layer-management-with-transparency/research.md: R3, R5](../../../specs/010-layer-management-with-transparency/research.md)

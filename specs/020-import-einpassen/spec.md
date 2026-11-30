@@ -100,7 +100,7 @@ Als Nutzer wähle ich „Schwarz“ als Füllfarbe; die leere Fläche ist im Erg
 | Sicherheit | N/A: keine neue Eingabe am Server, CSP unverändert, Füllfarbe nur im Browser (Whitelist). Secure-Architecture-Preset nicht nötig. |
 | Technische Schulden / Risiken | R-39 (Drittbibliothek) unverändert; neues Restrisiko: Browser-Unterschiede beim Zeichnen (Glättung) betreffen nur Mischpixel im Bild, nicht die Füllfläche. |
 | ADR | ADR-066 (Ausschnitt größer als Bild, Füllung im Browser, Parität per CI). |
-| Evidenz | Repo führt Architektur unter `arc42/` (nicht `docs/architecture/`): Kap. 8, 9, 11 und ADR-066. |
+| Evidenz | Repo führt Architektur unter `docs/arc42/` (nicht `docs/architecture/`): Kap. 8, 9, 11 und ADR-066. |
 
 ## Assumptions
 

@@ -297,7 +297,7 @@ vorherige) bleibt unverändert.
   diese Spec betrifft ausschließlich die On-Device-Editor-Logik (Lua, kein
   Backend-/Netzwerk-Bezug). Re-Evaluierungs-Trigger: falls im Rahmen der
   Umsetzung doch Backend-/Netzwerk-Berührungspunkte entstehen (aktuell
-  nicht erwartet). Stattdessen erwartete Evidenz in `arc42/`: aktualisierte
+  nicht erwartet). Stattdessen erwartete Evidenz in `docs/arc42/`: aktualisierte
   Kapitel 05 (Bausteinsicht: ZoomRoom/PixelRoom/EditorRoom), 06
   (Laufzeitsicht: Rotations- und Clear-Screen-Szenarien, überarbeitetes
   Zoom-Room-Redraw-Szenario), 09 (Architekturentscheidungen:

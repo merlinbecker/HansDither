@@ -102,5 +102,5 @@ nur.
 - [ADR-045: Undo-Modell — 3 Schritte, sitzungslokal](ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md)
 - [ADR-046: Modaler Undo-Dialog](ADR-046-Modaler-Undo-Dialog.md)
 - [ADR-036: Pixel-Rotation Index-Remap](ADR-036-Pixel-Rotation-Index-Remap.md) (verwandtes Muster: exakte Eigenlogik auf Rohdaten statt SDK-Bildtransform)
-- [specs/011-shake-to-undo/research.md: R1, R8, R9](../../specs/011-shake-to-undo/research.md)
-- [specs/011-shake-to-undo/spec.md: FR-010, FR-011, FR-017, SC-006](../../specs/011-shake-to-undo/spec.md)
+- [specs/011-shake-to-undo/research.md: R1, R8, R9](../../../specs/011-shake-to-undo/research.md)
+- [specs/011-shake-to-undo/spec.md: FR-010, FR-011, FR-017, SC-006](../../../specs/011-shake-to-undo/spec.md)

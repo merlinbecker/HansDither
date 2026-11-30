@@ -15,7 +15,7 @@
 
 ## Path Conventions
 
-Single project (Playdate-Lua): Quellcode unter `Source/`, Tests unter `tests/headless_tests.lua`, Architektur-Doku unter `arc42/`, Feature-Doku unter `specs/006-editor-ui-polish/`.
+Single project (Playdate-Lua): Quellcode unter `Source/`, Tests unter `tests/headless_tests.lua`, Architektur-Doku unter `docs/arc42/`, Feature-Doku unter `specs/006-editor-ui-polish/`.
 
 ---
 
@@ -136,11 +136,11 @@ Single project (Playdate-Lua): Quellcode unter `Source/`, Tests unter `tests/hea
 
 **Purpose**: Architektur-Evidenz, ADR-Dokumentation, Risiko-Review, Architektur-Review (Constitution III / iSAQB-Preset)
 
-- [X] T024 [P] arc42-Ist-Kapitel aktualisieren: `arc42/05-bausteinsicht.md` (EditorRoom/ZoomRoom/SelectionRoom-Änderungen, neuer `main.lua`-Hook), `arc42/06-laufzeitsicht.md` (neue Laufzeitszenarien: Crank-Volldrehungs-Akkumulation, Pause-Bild-Aufbau bei `gameWillPause`, Titelscreen-Lazy-Load-Animation), `arc42/12-glossar.md` ("Kontext-/Pause-Ansicht" neu, "Bauchbinde"-Eintrag um Sichtbarkeitslogik präzisieren) — Evidenz: Feature-Branch-Diff (Constitution III)
-- [X] T025 [P] `arc42/adr/ADR-031-Pause-Ansicht-setMenuImage.md` neu anlegen: Entscheidung "Kontext-/Pause-Ansicht via `playdate.setMenuImage()` + `playdate.gameWillPause()` statt eigenem Pause-Screen", Hintergrund (3-Slot-Limit, natives Menü ohne Grafikfähigkeit), verworfene Alternativen (eigener Room, Menü-Konsolidierung) — Inhalt aus research.md R4/plan.md AD-031 übernehmen
-- [X] T026 [P] `arc42/adr/ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md` neu anlegen: Entscheidung "delete frame" → "reset frame" im Systemmenü (Projektinhaber-Vorgabe), Hintergrund (kein freier Slot, keine kollisionsfreie Chord), Konsequenz (`deleteCurrentFrame()` ohne Menü-Aufrufer) — Inhalt aus research.md R7/plan.md AD-032 übernehmen
-- [X] T027 `arc42/09-architekturentscheidungen.md` pflegen: AD-031/AD-032 als Referenz auf die neuen ADR-Dateien (T025/T026) eintragen
-- [X] T028 `arc42/11-risiken-und-technische-schulden.md` pflegen: neues Risiko "Titelscreen-Lazy-Load-Überlappung bei schnellem Selektionswechsel" (Mitigation: T019, verworfener Ladevorgang) sowie "Crank-Dual-Path-Regression (`getCrankChange`/`getCrankTicks` im selben `update()`)" (Mitigation: T004/T005) eintragen, mit Verweis auf die jeweilige Mitigations-Task
+- [X] T024 [P] arc42-Ist-Kapitel aktualisieren: `docs/arc42/05-bausteinsicht.md` (EditorRoom/ZoomRoom/SelectionRoom-Änderungen, neuer `main.lua`-Hook), `docs/arc42/06-laufzeitsicht.md` (neue Laufzeitszenarien: Crank-Volldrehungs-Akkumulation, Pause-Bild-Aufbau bei `gameWillPause`, Titelscreen-Lazy-Load-Animation), `docs/arc42/12-glossar.md` ("Kontext-/Pause-Ansicht" neu, "Bauchbinde"-Eintrag um Sichtbarkeitslogik präzisieren) — Evidenz: Feature-Branch-Diff (Constitution III)
+- [X] T025 [P] `docs/arc42/adr/ADR-031-Pause-Ansicht-setMenuImage.md` neu anlegen: Entscheidung "Kontext-/Pause-Ansicht via `playdate.setMenuImage()` + `playdate.gameWillPause()` statt eigenem Pause-Screen", Hintergrund (3-Slot-Limit, natives Menü ohne Grafikfähigkeit), verworfene Alternativen (eigener Room, Menü-Konsolidierung) — Inhalt aus research.md R4/plan.md AD-031 übernehmen
+- [X] T026 [P] `docs/arc42/adr/ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md` neu anlegen: Entscheidung "delete frame" → "reset frame" im Systemmenü (Projektinhaber-Vorgabe), Hintergrund (kein freier Slot, keine kollisionsfreie Chord), Konsequenz (`deleteCurrentFrame()` ohne Menü-Aufrufer) — Inhalt aus research.md R7/plan.md AD-032 übernehmen
+- [X] T027 `docs/arc42/09-architekturentscheidungen.md` pflegen: AD-031/AD-032 als Referenz auf die neuen ADR-Dateien (T025/T026) eintragen
+- [X] T028 `docs/arc42/11-risiken-und-technische-schulden.md` pflegen: neues Risiko "Titelscreen-Lazy-Load-Überlappung bei schnellem Selektionswechsel" (Mitigation: T019, verworfener Ladevorgang) sowie "Crank-Dual-Path-Regression (`getCrankChange`/`getCrankTicks` im selben `update()`)" (Mitigation: T004/T005) eintragen, mit Verweis auf die jeweilige Mitigations-Task
 - [X] T029 Architektur-Review-Durchlauf: Umsetzung gegen `contracts/editor-room-ui-polish.md` (CR-01 bis CR-11) und den Constitution Check aus `specs/006-editor-ui-polish/plan.md` prüfen; Abweichungen im Constitution-Check-Abschnitt von `plan.md` notieren; Secure-Architecture: N/A bestätigen (rein lokale UI-Änderungen, keine Netzwerk-/Auth-/Datenspeicherungs-Berührung, bereits in plan.md begründet)
 
 ---
@@ -186,7 +186,7 @@ Phase 1/2 (N/A) → US1 (P1) ┐
 1. US1 + US2 (P1) → Test unabhängig → MVP-Korrekturen ausgeliefert
 2. US3 + US4 (P2) → Test unabhängig → Bedienkomfort-Verbesserungen
 3. US5 + US6 (P3) → Test unabhängig → Zusatz-Ansichten
-4. Phase 9 (Polish/Evidenz) → arc42/ADR-Dokumentation, Architektur-Review
+4. Phase 9 (Polish/Evidenz) → docs/arc42/ADR-Dokumentation, Architektur-Review
 
 ### Parallel Team Strategy
 
@@ -194,9 +194,9 @@ Mit mehreren Entwicklern: Team A übernimmt US1 (`ZoomRoom.lua`) + US6 (`Selecti
 
 ## Audit-Evidenz-Checkpoints (iSAQB-Preset)
 
-- [X] Architektur-Sichten aktualisiert: T024 — `arc42/05-bausteinsicht.md` (Baustein-Tabelle + 5.2.1-5.2.4 Interne Logik), `arc42/06-laufzeitsicht.md` (6.3 aktualisiert, neue Abschnitte 6.10-6.12), `arc42/08-querschnittliche-konzepte.md` (Konzept "zeitbasierte Sichtbarkeits-Übergänge" ergänzt, löst das "ggf." aus der Planungsphase auf), `arc42/12-glossar.md` ("Kontext-/Pause-Ansicht"/"reset frame" neu, "Bauchbinde" präzisiert) — Evidenz: Feature-Branch-Diff
-- [X] ADRs erstellt: T025 (ADR-031), T026 (ADR-032), referenziert in Kap. 9 via T027 (Abschnitte 9.21/9.22) — Evidenz: `arc42/adr/ADR-031-Pause-Ansicht-setMenuImage.md`, `arc42/adr/ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md`
-- [X] Risiko-/Schulden-Review: T028 — R-21 (Titelscreen-Lazy-Load-Überlappung, mitigiert) und R-22 (Crank-Dual-Path-Regression, mitigiert) in `arc42/11-risiken-und-technische-schulden.md` Abschnitt 11.1/11.4 eingetragen
+- [X] Architektur-Sichten aktualisiert: T024 — `docs/arc42/05-bausteinsicht.md` (Baustein-Tabelle + 5.2.1-5.2.4 Interne Logik), `docs/arc42/06-laufzeitsicht.md` (6.3 aktualisiert, neue Abschnitte 6.10-6.12), `docs/arc42/08-querschnittliche-konzepte.md` (Konzept "zeitbasierte Sichtbarkeits-Übergänge" ergänzt, löst das "ggf." aus der Planungsphase auf), `docs/arc42/12-glossar.md` ("Kontext-/Pause-Ansicht"/"reset frame" neu, "Bauchbinde" präzisiert) — Evidenz: Feature-Branch-Diff
+- [X] ADRs erstellt: T025 (ADR-031), T026 (ADR-032), referenziert in Kap. 9 via T027 (Abschnitte 9.21/9.22) — Evidenz: `docs/arc42/adr/ADR-031-Pause-Ansicht-setMenuImage.md`, `docs/arc42/adr/ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md`
+- [X] Risiko-/Schulden-Review: T028 — R-21 (Titelscreen-Lazy-Load-Überlappung, mitigiert) und R-22 (Crank-Dual-Path-Regression, mitigiert) in `docs/arc42/11-risiken-und-technische-schulden.md` Abschnitt 11.1/11.4 eingetragen
 - [X] Offener Punkt zum Zeitpunkt der Tasks-Erstellung AUFGELÖST: VHS-Muster-Parameter (`VHS_PATTERN`, `VHS_PHASE_INTERVAL_MS = 80`) in T021 als Konstanten in `SelectionRoom.lua` festgelegt (research.md R5 zusätzlich korrigiert — `gfx.setDitherPattern` hatte keinen Phasen-Offset, reale Funktion ist `gfx.setPattern`). Finale VISUELLE Kalibrierung bleibt ein separater, expliziter Folgepunkt: Owner Entwickler, Re-Evaluierungs-Trigger erster Simulator-Test in T023 (offen, siehe unten)
 - [X] Architektur-Review: T029 — Evidenz: Abschnitt "Architektur-Review-Durchlauf" im Constitution-Check von `specs/006-editor-ui-polish/plan.md`; alle 11 Contract-Klauseln (CR-01..CR-11) geprüft, zwei während der Implementierung gefundene Abweichungen (VHS-API-Signatur, CR-02-Aktivitäts-Lücke bei B-Druck) behoben und regressionsgetestet
 - [X] Secure-Architecture: N/A bestätigt — reine lokale UI-/Eingabe-Änderungen; einziger Persistenz-Zugriff (Titelscreen-Lazy-Load) liest ausschließlich bereits vorhandene lokale Save-Daten über den etablierten `ImageStoreCodec`-Pfad, keine Netzwerk-/Auth-/Datenspeicherungs-Berührung (plan.md Architecture Governance)

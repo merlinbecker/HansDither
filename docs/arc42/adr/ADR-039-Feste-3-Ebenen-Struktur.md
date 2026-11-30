@@ -60,5 +60,5 @@ Ebene mit Inhalt (1–3 Eintraege).
 
 ## Related
 - [ADR-041: Compositing-Cache & Frame-Verwaltung](ADR-041-Compositing-Cache-und-Frame-Verwaltung.md)
-- [specs/010-layer-management-with-transparency/research.md: R9](../../specs/010-layer-management-with-transparency/research.md)
-- [specs/010-layer-management-with-transparency/spec.md: Clarifications 3. Runde, FR-012/012b/012c](../../specs/010-layer-management-with-transparency/spec.md)
+- [specs/010-layer-management-with-transparency/research.md: R9](../../../specs/010-layer-management-with-transparency/research.md)
+- [specs/010-layer-management-with-transparency/spec.md: Clarifications 3. Runde, FR-012/012b/012c](../../../specs/010-layer-management-with-transparency/spec.md)

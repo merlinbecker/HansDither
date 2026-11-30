@@ -59,6 +59,6 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-027: Dateivalidierung](ADR-027-Dateivalidierung.md)
-- [specs/007-backend-upload-hardening/research.md: R4](../../specs/007-backend-upload-hardening/research.md)
-- [specs/007-backend-upload-hardening/data-model.md: Abschnitt 3](../../specs/007-backend-upload-hardening/data-model.md)
-- [specs/001-pdi-storage-format/data-model.md: Bild / Frames](../../specs/001-pdi-storage-format/data-model.md)
+- [specs/007-backend-upload-hardening/research.md: R4](../../../specs/007-backend-upload-hardening/research.md)
+- [specs/007-backend-upload-hardening/data-model.md: Abschnitt 3](../../../specs/007-backend-upload-hardening/data-model.md)
+- [specs/001-pdi-storage-format/data-model.md: Bild / Frames](../../../specs/001-pdi-storage-format/data-model.md)

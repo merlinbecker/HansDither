@@ -173,5 +173,5 @@ waehrend der Picker geoeffnet wird.
 - [arc42 §9.19 AD-019: Crank steuert Animationsframes, B+Crank die Zoomstufen](../09-architekturentscheidungen.md)
 - [ADR-041: Compositing-Cache und Frame-Verwaltung](ADR-041-Compositing-Cache-und-Frame-Verwaltung.md)
 - [ADR-039: Feste 3-Ebenen-Struktur](ADR-039-Feste-3-Ebenen-Struktur.md)
-- [specs/010-layer-management-with-transparency/research.md: R10](../../specs/010-layer-management-with-transparency/research.md)
-- [specs/010-layer-management-with-transparency/spec.md: Clarifications 4. Runde, FR-013/014/016, FR-025..027](../../specs/010-layer-management-with-transparency/spec.md)
+- [specs/010-layer-management-with-transparency/research.md: R10](../../../specs/010-layer-management-with-transparency/research.md)
+- [specs/010-layer-management-with-transparency/spec.md: Clarifications 4. Runde, FR-013/014/016, FR-025..027](../../../specs/010-layer-management-with-transparency/spec.md)

@@ -113,7 +113,7 @@ Pusht der Nutzer einen Tag `v*`, hängt der Workflow das ZIP an ein GitHub Relea
 - Aufbewahrung der Artefakte 30 Tage; Releases bleiben dauerhaft.
 - `buildNumber` wird von der CI nicht verändert (Prinzip V gilt für Code-Änderungen; Source/ bleibt unberührt).
 - Die CI ersetzt das lokale pdc-Gate nicht für Agenten ohne SDK, macht es aber für jeden Push sichtbar (löst T-B5 ab).
-- Architektur-Nachweise liegen in diesem Repo unter `arc42/` (nicht `docs/architecture/`).
+- Architektur-Nachweise liegen in diesem Repo unter `docs/arc42/` (nicht `docs/architecture/`).
 
 ## Architektur-Governance (iSAQB)
 

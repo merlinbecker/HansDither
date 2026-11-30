@@ -61,10 +61,10 @@ specs/016-ci-pdx-build/
 .github/workflows/pdx-build.yml        # neu
 README.md                              # Abschnitt "Build aus der CI laden"
 STEUERUNG.md                           # Abschnitt "Build aus der CI laden"
-arc42/07-verteilungssicht.md           # CI baut jetzt pdx
-arc42/09-architekturentscheidungen.md  # AD-061
-arc42/11-risiken-und-technische-schulden.md  # T-B5 erledigt, R-neu SDK-Quelle
-arc42/adr/ADR-061-pdx-Build-in-der-CI.md     # neu
+docs/arc42/07-verteilungssicht.md           # CI baut jetzt pdx
+docs/arc42/09-architekturentscheidungen.md  # AD-061
+docs/arc42/11-risiken-und-technische-schulden.md  # T-B5 erledigt, R-neu SDK-Quelle
+docs/arc42/adr/ADR-061-pdx-Build-in-der-CI.md     # neu
 ```
 
 **Structure Decision**: Eigene Workflow-Datei statt Job in `ci.yml`, damit Rechte (Release) und Trigger (Tags) getrennt bleiben und `ci.yml` unverändert bleibt.

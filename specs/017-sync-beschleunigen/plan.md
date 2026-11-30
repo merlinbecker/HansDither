@@ -86,7 +86,7 @@ Source/
 ├── SelectionRoom.lua   # entered(): SyncService:prewarmWifi()
 └── pdxinfo             # buildNumber 46
 tests/headless_tests.lua
-arc42/…, arc42/adr/ADR-062…, ADR-063…, STEUERUNG.md, README.md
+docs/arc42/…, docs/arc42/adr/ADR-062…, ADR-063…, STEUERUNG.md, README.md
 ```
 
 **Structure Decision**: bestehende Struktur, keine neuen Module.

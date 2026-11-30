@@ -71,7 +71,7 @@ vorgänge liegen innerhalb der Sperre.
     DB-Schreibvorgang kurzzeitig gesperrt — bei mehreren GLEICHZEITIGEN
     Uploads DERSELBEN UID (untypisch, ein Gerät lädt normalerweise
     sequenziell hoch) kann das zu kurzen Wartezeiten führen. Als
-    Beobachtungspunkt in `arc42/11-risiken-und-technische-schulden.md`
+    Beobachtungspunkt in `docs/arc42/11-risiken-und-technische-schulden.md`
     vermerkt, unkritisch bei erwarteter Nutzungsfrequenz.
 
 ## Alternativen Considered
@@ -80,6 +80,6 @@ Siehe Options-Tabelle oben (B/C/D) — vollständige Herleitung in
 
 ## Related
 - [ADR-027: Dateivalidierung](ADR-027-Dateivalidierung.md)
-- [specs/007-backend-upload-hardening/research.md: R1](../../specs/007-backend-upload-hardening/research.md)
-- [specs/007-backend-upload-hardening/data-model.md: Abschnitt 1](../../specs/007-backend-upload-hardening/data-model.md)
-- [specs/007-backend-upload-hardening/contracts/upload-hardening.md](../../specs/007-backend-upload-hardening/contracts/upload-hardening.md)
+- [specs/007-backend-upload-hardening/research.md: R1](../../../specs/007-backend-upload-hardening/research.md)
+- [specs/007-backend-upload-hardening/data-model.md: Abschnitt 1](../../../specs/007-backend-upload-hardening/data-model.md)
+- [specs/007-backend-upload-hardening/contracts/upload-hardening.md](../../../specs/007-backend-upload-hardening/contracts/upload-hardening.md)

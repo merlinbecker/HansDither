@@ -38,7 +38,7 @@ Cropper.js läuft auf `/import` künftig mit `viewMode: 0` und festem, mittigem 
 
 ## Architektur-Arbeitsprodukte (iSAQB-Preset)
 
-Das Repo führt Architektur unter `arc42/` (nicht `docs/architecture/`).
+Das Repo führt Architektur unter `docs/arc42/` (nicht `docs/architecture/`).
 
 | Checkpoint | Stand |
 |---|---|

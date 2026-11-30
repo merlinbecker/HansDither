@@ -26,7 +26,7 @@ My first project using Pulp, Panic’s low-code editor for Playdate, was more th
 
 Hans Dither has been rewritten with the Playdate Lua SDK (native PDI tilemaps,
 16×16 tiles, layers, animation frames). Controls: see [STEUERUNG.md](STEUERUNG.md)
-(German). Architecture: [arc42/](arc42/).
+(German). Architecture: [docs/arc42/](docs/arc42/).
 
 **Cloud sync with the crank** (selection screen): crank **forward** two turns
 to upload the selected image to [hans-dither.de](https://www.hans-dither.de),
@@ -81,7 +81,7 @@ on GitHub Actions (workflow **Playdate build**, `.github/workflows/pdx-build.yml
 3. Version tags `v*` attach the same ZIP to the GitHub release of that tag.
 
 The SDK is downloaded from Panic for each run and is never cached or published
-(SDK license, see [ADR-061](arc42/adr/ADR-061-pdx-Build-in-der-CI.md)).
+(SDK license, see [ADR-061](docs/arc42/adr/ADR-061-pdx-Build-in-der-CI.md)).
 
 ## Download & More Info
 

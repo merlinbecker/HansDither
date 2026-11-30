@@ -126,5 +126,5 @@ wiederholtes B + Pfeil dieselbe Zelle weiter.
 ## Related
 - [ADR-041: Compositing-Cache und Frame-Verwaltung](ADR-041-Compositing-Cache-und-Frame-Verwaltung.md)
 - [ADR-036: Pixel-Rotation Index-Remap](ADR-036-Pixel-Rotation-Index-Remap.md) (verwandtes Muster: exaktes Index-Remap auf einem 16x16-Raster statt SDK-Bildtransform)
-- [specs/010-layer-management-with-transparency/research.md: R6](../../specs/010-layer-management-with-transparency/research.md)
-- [specs/010-layer-management-with-transparency/spec.md: FR-001/FR-002, Edge Cases, Architecture Governance](../../specs/010-layer-management-with-transparency/spec.md)
+- [specs/010-layer-management-with-transparency/research.md: R6](../../../specs/010-layer-management-with-transparency/research.md)
+- [specs/010-layer-management-with-transparency/spec.md: FR-001/FR-002, Edge Cases, Architecture Governance](../../../specs/010-layer-management-with-transparency/spec.md)

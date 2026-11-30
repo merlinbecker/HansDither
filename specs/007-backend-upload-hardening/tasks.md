@@ -246,12 +246,12 @@ T014-T016 unabhängig UND zusammen.
 Dokumentation, die alle vier Stories gemeinsam betreffen (plan.md
 "Architecture Governance").
 
-- [X] T017 [P] `arc42/05-bausteinsicht.md` aktualisieren: Backend-Baustein
+- [X] T017 [P] `docs/arc42/05-bausteinsicht.md` aktualisieren: Backend-Baustein
   um die `UploadHandler`/`Validation`/`Database`-Erweiterungen aus T001-T004
   und T014 ergänzen; `Source/SyncService.lua`-Baustein um den neuen
   `limit_reached`-Fehlerpfad (T005) ergänzen
 
-- [X] T018 [P] `arc42/06-laufzeitsicht.md` aktualisieren: neues
+- [X] T018 [P] `docs/arc42/06-laufzeitsicht.md` aktualisieren: neues
   Laufzeitszenario "Upload mit Zähl-Check + Row-Lock" ergänzen, das den
   vollständigen Pfad von der Transaktion (T002-T004) bis zur
   Geräte-Anzeige (T005) zeigt — Ende-zu-Ende, nicht nur Backend-intern
@@ -261,16 +261,16 @@ Dokumentation, die alle vier Stories gemeinsam betreffen (plan.md
   "Upload-Obergrenze pro Gerät" (T001-T004), S-10 "Dateigröße 300 KB"
   (T008-T009), S-11 "JSON-Schema-Validierung" (T014-T015)
 
-- [X] T020 `arc42/adr/ADR-033-Upload-Limit-Row-Lock.md` anlegen — Inhalt aus
+- [X] T020 `docs/arc42/adr/ADR-033-Upload-Limit-Row-Lock.md` anlegen — Inhalt aus
   plan.md AD-033 (Transaktion + Row-Lock auf `users` statt neuem
   Zähler-Feld, mit den drei in research.md R1 dokumentierten verworfenen
   Alternativen)
 
-- [X] T021 `arc42/adr/ADR-034-JSON-Schema-ohne-Library.md` anlegen — Inhalt
+- [X] T021 `docs/arc42/adr/ADR-034-JSON-Schema-ohne-Library.md` anlegen — Inhalt
   aus plan.md AD-034 (schlanke PHP-Funktion statt externer
   JSON-Schema-Bibliothek, Constitution IV)
 
-- [X] T022 [P] `arc42/11-risiken-und-technische-schulden.md`: zwei neue
+- [X] T022 [P] `docs/arc42/11-risiken-und-technische-schulden.md`: zwei neue
   Einträge ergänzen — (1) Multi-Geräte-/Sybil-Umgehung des Pro-Gerät-Limits
   (aus spec.md Assumptions, bewusst akzeptiertes Restrisiko, NICHT Teil
   dieser Spec), (2) verlängerte Row-Lock-Dauer bei mehreren gleichzeitigen
@@ -366,10 +366,10 @@ Task: "T008+T009 backend/includes/validation.php (US2, sequenziell)"
 Task: "T010 backend/TESTING.md (US2, parallel zu T008/T009)"
 
 # Polish-Phase: T017/T018/T019/T022 sind vier unterschiedliche Dateien:
-Task: "T017 arc42/05-bausteinsicht.md"
-Task: "T018 arc42/06-laufzeitsicht.md"
+Task: "T017 docs/arc42/05-bausteinsicht.md"
+Task: "T018 docs/arc42/06-laufzeitsicht.md"
 Task: "T019 docs/architecture/security-review-backend.md"
-Task: "T022 arc42/11-risiken-und-technische-schulden.md"
+Task: "T022 docs/arc42/11-risiken-und-technische-schulden.md"
 ```
 
 ---
@@ -409,11 +409,11 @@ T023 (Polish) erst nach Zusammenführung beider Zweige.
 
 | Checkpoint | Status | Evidenz | Owner |
 |---|---|---|---|
-| Architektur-Arbeitsprodukte (arc42 Kap. 5/6) | Applicable | T017/T018 umgesetzt: `arc42/05-bausteinsicht.md` (Baustein-Tabelle + Upload-Fluss) und `arc42/06-laufzeitsicht.md` (neuer Abschnitt 6.9, Ende-zu-Ende bis zur Geräte-Anzeige) aktualisiert | Entwickler |
+| Architektur-Arbeitsprodukte (arc42 Kap. 5/6) | Applicable | T017/T018 umgesetzt: `docs/arc42/05-bausteinsicht.md` (Baustein-Tabelle + Upload-Fluss) und `docs/arc42/06-laufzeitsicht.md` (neuer Abschnitt 6.9, Ende-zu-Ende bis zur Geräte-Anzeige) aktualisiert | Entwickler |
 | Sicherheits-Evidenz (`docs/architecture/security-review-backend.md`) | Applicable | T012/T019 umgesetzt: S-04 präzisiert, neue Einträge S-09/S-10/S-11 ergänzt | Entwickler |
-| ADR-033 (Row-Lock-Zähl-Check) | Applicable | `arc42/adr/ADR-033-Upload-Limit-Row-Lock.md` angelegt (T020) | Entwickler |
-| ADR-034 (JSON-Schema ohne Library) | Applicable | `arc42/adr/ADR-034-JSON-Schema-ohne-Library.md` angelegt (T021) | Entwickler |
-| Risiko-/Schulden-Review (`arc42/11-...md`) | Applicable | T022 umgesetzt: R-19 (Sybil-Restrisiko, akzeptiert) und R-20 (Row-Lock-Dauer, Beobachtung) ergänzt, R-15 auf den neuen 300-KB/12-Bilder-Stand präzisiert | Entwickler |
+| ADR-033 (Row-Lock-Zähl-Check) | Applicable | `docs/arc42/adr/ADR-033-Upload-Limit-Row-Lock.md` angelegt (T020) | Entwickler |
+| ADR-034 (JSON-Schema ohne Library) | Applicable | `docs/arc42/adr/ADR-034-JSON-Schema-ohne-Library.md` angelegt (T021) | Entwickler |
+| Risiko-/Schulden-Review (`docs/arc42/11-...md`) | Applicable | T022 umgesetzt: R-19 (Sybil-Restrisiko, akzeptiert) und R-20 (Row-Lock-Dauer, Beobachtung) ergänzt, R-15 auf den neuen 300-KB/12-Bilder-Stand präzisiert | Entwickler |
 | Constitution-V-Gates für `Source/SyncService.lua` (US1-Anteil) | Applicable | `lua tests/headless_tests.lua` → "ALLE TESTS BESTANDEN", `pdc`-Build sauber — bereits während der Planungsphase verifiziert (T005/T006, research.md R6) | Entwickler |
 | PDI-Format-Validierung (FR-004/FR-005) | Applicable | Vollständig vorhanden, gegen den echten Code verifiziert (research.md R3) UND jetzt empirisch gegen die Produktion bestätigt (T013: fake.pdi + korrektes-Magic-kaputter-Rest beide 400 mit unterschiedlichem Fehlertext) | Entwickler |
 | SC-005 Vier-Kategorien-Unterscheidbarkeit | Applicable | Auf API-Ebene durch das Contract-Design (403/413/400×2) sichergestellt UND empirisch bestätigt (T007/T011/T013/T016 lieferten in Produktion vier unterschiedliche Status-/Fehlertext-Kombinationen); Geräte-UI-Ebene bewusst auf Limit+Größe begrenzt (research.md R6-Ergänzung) | Entwickler |

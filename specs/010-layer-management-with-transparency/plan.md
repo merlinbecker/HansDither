@@ -239,14 +239,14 @@ tests/headless_tests.lua         # MODIFY: Spec 010 sections per user story
 
 | Kapitel | Inhalt |
 |---|---|
-| `arc42/04-loesungsstrategie.md` | 2 Leitentscheidungen: persistenter Frame-Room (symmetrische B+Kurbel-Gesten, Arming), konsolidierte cursorabgewandte Overlay-Leiste |
-| `arc42/05-bausteinsicht.md` | `FrameManagementView` → Room mit `entered()`/Exit-Lifecycle, `gridview` + Thumbnail-Cache; `Bauchbinde` vertikaler Anker; `EditorRoom.draw` Overlay-Abschnitt = eine Layout-Einheit. „Seit Spec 010 (Eighth Round)"-Klauseln |
-| `arc42/06-laufzeitsicht.md` | **(a) Backfill** der seit Spec 010 fehlenden Sequenzen (Ebenen-Cyclen, Tile-Picker, Frame-Verwaltung Eintritt/Verlassen — T052). **(b) Neu**: „Frame-Room betreten → Grid navigieren → markieren → verschieben (n× `swapFrames` + `onFramesReindexed`) → löschen (`recordDeleteFrame`) → verlassen (B losgelassen ⇒ armiert; B+Kurbel vorw.) → `EditorRoom:entered()` klemmt `currentFrame`". „Overlay-Leiste: Cursor-Zone → Inhalt komponieren → cursorabgewandt zeichnen" |
-| `arc42/08-querschnittliche-konzepte.md` | Overlay-Konzept: eine konsolidierte Leiste (cursorabgewandt, kollisionsfrei), Undo-Dialog als eigene Schicht. Room-Gesten-Konzept: symmetrische B+Kurbel-Gesten mit Arming-Bedingung |
-| `arc42/09-architekturentscheidungen.md` + `arc42/adr/` | **ADR-048** `ADR-048-Frame-Verwaltung-persistenter-Room.md`, **ADR-049** `ADR-049-Konsolidierte-Overlay-Leiste.md` + Kurzeinträge §9.36/§9.37 |
-| `arc42/10-qualitaetsanforderungen.md` | QS: Usability (Overlay verdeckt nie die Cursor-Zelle — SC-008); Performance (Thumbnail-Cache < 1 Frame beim Betreten, partielles Invalidieren); Robustheit (Room-Exit deterministisch durch Arming) |
-| `arc42/11-risiken-und-technische-schulden.md` | R-32 Crank-Rückstau beim Room-Exit; R-33 Thumbnail-Render-Kosten; R-34 Overlay-Layout verdeckt Inhalt |
-| `arc42/07-verteilungssicht.md` | **N/A** — keine Build-/Paketierungsänderung (Begründung dort vermerken; korrigiert die imprecise „6/7"-Notiz aus T052) |
+| `docs/arc42/04-loesungsstrategie.md` | 2 Leitentscheidungen: persistenter Frame-Room (symmetrische B+Kurbel-Gesten, Arming), konsolidierte cursorabgewandte Overlay-Leiste |
+| `docs/arc42/05-bausteinsicht.md` | `FrameManagementView` → Room mit `entered()`/Exit-Lifecycle, `gridview` + Thumbnail-Cache; `Bauchbinde` vertikaler Anker; `EditorRoom.draw` Overlay-Abschnitt = eine Layout-Einheit. „Seit Spec 010 (Eighth Round)"-Klauseln |
+| `docs/arc42/06-laufzeitsicht.md` | **(a) Backfill** der seit Spec 010 fehlenden Sequenzen (Ebenen-Cyclen, Tile-Picker, Frame-Verwaltung Eintritt/Verlassen — T052). **(b) Neu**: „Frame-Room betreten → Grid navigieren → markieren → verschieben (n× `swapFrames` + `onFramesReindexed`) → löschen (`recordDeleteFrame`) → verlassen (B losgelassen ⇒ armiert; B+Kurbel vorw.) → `EditorRoom:entered()` klemmt `currentFrame`". „Overlay-Leiste: Cursor-Zone → Inhalt komponieren → cursorabgewandt zeichnen" |
+| `docs/arc42/08-querschnittliche-konzepte.md` | Overlay-Konzept: eine konsolidierte Leiste (cursorabgewandt, kollisionsfrei), Undo-Dialog als eigene Schicht. Room-Gesten-Konzept: symmetrische B+Kurbel-Gesten mit Arming-Bedingung |
+| `docs/arc42/09-architekturentscheidungen.md` + `docs/arc42/adr/` | **ADR-048** `ADR-048-Frame-Verwaltung-persistenter-Room.md`, **ADR-049** `ADR-049-Konsolidierte-Overlay-Leiste.md` + Kurzeinträge §9.36/§9.37 |
+| `docs/arc42/10-qualitaetsanforderungen.md` | QS: Usability (Overlay verdeckt nie die Cursor-Zelle — SC-008); Performance (Thumbnail-Cache < 1 Frame beim Betreten, partielles Invalidieren); Robustheit (Room-Exit deterministisch durch Arming) |
+| `docs/arc42/11-risiken-und-technische-schulden.md` | R-32 Crank-Rückstau beim Room-Exit; R-33 Thumbnail-Render-Kosten; R-34 Overlay-Layout verdeckt Inhalt |
+| `docs/arc42/07-verteilungssicht.md` | **N/A** — keine Build-/Paketierungsänderung (Begründung dort vermerken; korrigiert die imprecise „6/7"-Notiz aus T052) |
 
 #### ✅ Principle IV: Einfachheit vor Ausbau — PASS (net simplification)
 
@@ -330,20 +330,20 @@ tests/headless_tests.lua         # MODIFY: Spec 010 sections per user story
 |---|---|---|
 | arc42 Kap. 2 — Randbedingungen | **N/A** | No new platform capability or input primitive; gestures reuse the occupied B+Crank channel |
 | arc42 Kap. 3 — Kontextabgrenzung | **N/A** | No new external interface |
-| arc42 Kap. 4 — Lösungsstrategie | **Done (T081)** | `arc42/04` → „Spec 010 — 8./9. Runde" (2 Leitentscheidungen) |
-| arc42 Kap. 5 — Bausteinsicht | **Done (T082)** | `arc42/05` → FrameManagementView-/Bauchbinde-/EditorRoom-Zeilen aktualisiert |
-| arc42 Kap. 6 — Laufzeitsicht | **Done (T083)** | `arc42/06` §6.17 + §6.18; älterer Rückstand über §6.3/§6.14/§6.15 + T-08 (Kap. 11) abgedeckt |
-| arc42 Kap. 7 — Verteilungssicht | **Done (N/A dokumentiert, T084)** | `arc42/07` → „keine Änderung an dieser Sicht" |
-| arc42 Kap. 8 — Querschnittliche Konzepte | **Done (T085)** | `arc42/08` → Overlay-Konzept + Arming-Gesten-Konzept |
+| arc42 Kap. 4 — Lösungsstrategie | **Done (T081)** | `docs/arc42/04` → „Spec 010 — 8./9. Runde" (2 Leitentscheidungen) |
+| arc42 Kap. 5 — Bausteinsicht | **Done (T082)** | `docs/arc42/05` → FrameManagementView-/Bauchbinde-/EditorRoom-Zeilen aktualisiert |
+| arc42 Kap. 6 — Laufzeitsicht | **Done (T083)** | `docs/arc42/06` §6.17 + §6.18; älterer Rückstand über §6.3/§6.14/§6.15 + T-08 (Kap. 11) abgedeckt |
+| arc42 Kap. 7 — Verteilungssicht | **Done (N/A dokumentiert, T084)** | `docs/arc42/07` → „keine Änderung an dieser Sicht" |
+| arc42 Kap. 8 — Querschnittliche Konzepte | **Done (T085)** | `docs/arc42/08` → Overlay-Konzept + Arming-Gesten-Konzept |
 | arc42 Kap. 9 — Architekturentscheidungen (+ `adr/`) | **Done (T086/T087)** | §9.36 AD-048 + `ADR-048-Frame-Verwaltung-persistenter-Room.md`; §9.37 AD-049 + `ADR-049-Konsolidierte-Overlay-Leiste.md` (ADR-047 war Spec 011) |
-| arc42 Kap. 10 — Qualitätsanforderungen | **Done (T088)** | `arc42/10` → QS-24/QS-25/QS-26 |
-| arc42 Kap. 11 — Risiken & technische Schulden | **Done (T089)** | `arc42/11` §11.8 → R-32/R-33/R-34 + T-08 |
+| arc42 Kap. 10 — Qualitätsanforderungen | **Done (T088)** | `docs/arc42/10` → QS-24/QS-25/QS-26 |
+| arc42 Kap. 11 — Risiken & technische Schulden | **Done (T089)** | `docs/arc42/11` §11.8 → R-32/R-33/R-34 + T-08 |
 | Secure-Architecture-Preset (iSAQB) | **N/A (confirmed, T095)** | Local UI/room only; no network/secrets/persistence/attack surface |
 | Architektur-Review | **Done (T089/T090)** | Notiz oben („Architektur-Review (T089 …)"): kein `import "EditorRoom"`, eine Crank-API, `drawBottom`-Signatur, `gridview` = SDK |
 | Constitution V — Gate 1 (headless) | **Done (T091)** | „ALLE TESTS BESTANDEN", 577 OK; neue Sektionen + V9/V23b/F4/V21 umgestellt |
 | Constitution V — Gate 2 (`buildNumber` +1, `pdc`) | **Done (T092)** | `buildNumber` 37→38→39→40; `pdc` exit 0 je Phase |
 | Manual Simulator / Hardware integration | **Open** | Owner: Merlin (T093/T094). quickstart Scenario 4 + 8; Gerät: `thumbCache`-FPS (R-33), kein Fehl-Exit (R-32), SC-008 visuell. Endwerte in ADR-048/ADR-049 |
-| `docs/architecture/` evidence path | **Done (convention)** | Satisfied via `arc42/` per Constitution III |
+| `docs/architecture/` evidence path | **Done (convention)** | Satisfied via `docs/arc42/` per Constitution III |
 
 ### Spec refinements surfaced during planning — RESOLVED (Ninth Round, `/speckit-clarify` 2026-09-06)
 
@@ -361,21 +361,21 @@ New from the Ninth Round (control alignment to `SelectionRoom`): delete + duplic
 ### Phase C artifacts
 
 ```text
-arc42/04-loesungsstrategie.md          # MOD: 2 Leitentscheidungen
-arc42/05-bausteinsicht.md              # MOD: FrameManagementView lifecycle + gridview; Bauchbinde anchor
-arc42/06-laufzeitsicht.md              # MOD: Spec-010 backfill + Eighth-Round sequences
-arc42/07-verteilungssicht.md           # MOD: one line — Eighth Round = N/A (no deployment change)
-arc42/08-querschnittliche-konzepte.md  # MOD: overlay + gesture concepts
-arc42/09-architekturentscheidungen.md  # MOD: §9.36 ADR-048, §9.37 ADR-049
-arc42/10-qualitaetsanforderungen.md    # MOD: SC-008 + thumbnail perf + deterministic exit
-arc42/11-risiken-und-technische-schulden.md  # MOD: R-32, R-33, R-34
-arc42/adr/ADR-048-Frame-Verwaltung-persistenter-Room.md   # NEW
-arc42/adr/ADR-049-Konsolidierte-Overlay-Leiste.md         # NEW
+docs/arc42/04-loesungsstrategie.md          # MOD: 2 Leitentscheidungen
+docs/arc42/05-bausteinsicht.md              # MOD: FrameManagementView lifecycle + gridview; Bauchbinde anchor
+docs/arc42/06-laufzeitsicht.md              # MOD: Spec-010 backfill + Eighth-Round sequences
+docs/arc42/07-verteilungssicht.md           # MOD: one line — Eighth Round = N/A (no deployment change)
+docs/arc42/08-querschnittliche-konzepte.md  # MOD: overlay + gesture concepts
+docs/arc42/09-architekturentscheidungen.md  # MOD: §9.36 ADR-048, §9.37 ADR-049
+docs/arc42/10-qualitaetsanforderungen.md    # MOD: SC-008 + thumbnail perf + deterministic exit
+docs/arc42/11-risiken-und-technische-schulden.md  # MOD: R-32, R-33, R-34
+docs/arc42/adr/ADR-048-Frame-Verwaltung-persistenter-Room.md   # NEW
+docs/arc42/adr/ADR-049-Konsolidierte-Overlay-Leiste.md         # NEW
 ```
 
 ### Next Steps (Eighth Round)
 
-`/speckit-tasks` (on Spec 010) → task list ordered **Phase A (overlay bar) → Phase B (Frame Room) → Phase C (arc42/ADR) → gates**, each phase ending in headless-green + `buildNumber` +1 + `pdc` + commit. Then `/speckit-implement`.
+`/speckit-tasks` (on Spec 010) → task list ordered **Phase A (overlay bar) → Phase B (Frame Room) → Phase C (docs/arc42/ADR) → gates**, each phase ending in headless-green + `buildNumber` +1 + `pdc` + commit. Then `/speckit-implement`.
 
 ---
 
@@ -392,6 +392,6 @@ arc42/adr/ADR-049-Konsolidierte-Overlay-Leiste.md         # NEW
 
 **Constitution**: no violations — one added state field + one constant, reusing the `PixelRoom` rotation / `SelectionRoom` sync accumulator pattern. Principle V gates: `lua tests/headless_tests.lua` green (jiggle + partial-turn + full-turn assertions added; existing picker sections open via `openPickerWithFullTurn()`), `buildNumber` 40 → 41, `pdc` clean.
 
-**Artifacts touched**: `Source/EditorRoom.lua`, `tests/headless_tests.lua`, `Source/pdxinfo`; `spec.md` (FR-025/SC-007/Clarifications), `research.md` (R10), `data-model.md`, `contracts/frame-room-and-overlay.md`, `quickstart.md` (Scenario 7 + Troubleshooting), `arc42/adr/ADR-042` (*Nachtrag 10. Runde*), `arc42/09-architekturentscheidungen.md` (§9.30 AD-042).
+**Artifacts touched**: `Source/EditorRoom.lua`, `tests/headless_tests.lua`, `Source/pdxinfo`; `spec.md` (FR-025/SC-007/Clarifications), `research.md` (R10), `data-model.md`, `contracts/frame-room-and-overlay.md`, `quickstart.md` (Scenario 7 + Troubleshooting), `docs/arc42/adr/ADR-042` (*Nachtrag 10. Runde*), `docs/arc42/09-architekturentscheidungen.md` (§9.30 AD-042).
 
 **Hardware follow-up (T094)**: a slow full turn opens reliably (no stutter from 0-degree frames); slow one-directional drift does **not** falsely open; the full crank turn triggers no false shake / undo prompt (Spec 011) while opening the picker.

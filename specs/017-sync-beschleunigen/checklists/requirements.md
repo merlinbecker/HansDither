@@ -31,7 +31,7 @@
 
 ## Architektur-Governance (iSAQB-Preset)
 
-- Betroffen: Laufzeitsicht (Login-Kette mit Token-Cache, Verbindung je Job), Querschnitt (Sitzung/Authentisierung, Logging ohne Geheimnisse, Messung), Qualitätsziele (Effizienz, Sicherheit). Nachweis in `arc42/` (dieses Repo nutzt `arc42/` statt `docs/architecture/`): Kap. 6, 8, 9 (ADR-062, ADR-063), 10, 11.
+- Betroffen: Laufzeitsicht (Login-Kette mit Token-Cache, Verbindung je Job), Querschnitt (Sitzung/Authentisierung, Logging ohne Geheimnisse, Messung), Qualitätsziele (Effizienz, Sicherheit). Nachweis in `docs/arc42/` (dieses Repo nutzt `docs/arc42/` statt `docs/architecture/`): Kap. 6, 8, 9 (ADR-062, ADR-063), 10, 11.
 - Kontext/Schnittstellen nach außen: US1 N/A (Backend-API unverändert); US2 Open — Contract-Entwurf `contracts/sync-bundle.md`, Verantwortlich: Projektinhaber, Auslöser der Neubewertung: SYNC-TIMING-Zeilen vom Gerät.
 - Deployment: N/A für US1 (kein Backend-Deploy); US2 bräuchte `deploy.sh` beim Nutzer.
 - Sicherheit: betroffen — Session-Token wird länger (bis 25 min) im Speicher gehalten. Maßnahmen: nur im RAM, an UID gebunden, nie persistiert, nie geloggt; UID in Logs maskiert (FR-011, SC-004). Kein neuer Angriffspfad nach außen (TLS unverändert, Token lag schon bisher während eines Vorgangs im Speicher).

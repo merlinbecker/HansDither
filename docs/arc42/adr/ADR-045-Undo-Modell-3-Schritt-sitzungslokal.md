@@ -153,5 +153,5 @@ unkritisch.
 - [ADR-043: Pixel-Verschiebung pro Tile](ADR-043-Pixel-Verschiebung-pro-Tile.md) (liefert die zurücknehmbare Shift-Operation)
 - [ADR-041: Compositing-Cache und Frame-Verwaltung](ADR-041-Compositing-Cache-und-Frame-Verwaltung.md) (`frameLayers` = Wahrheit, `frames` = Cache; `apply*` hält beide im Gleichschritt)
 - [ADR-039: Feste 3-Ebenen-Struktur](ADR-039-Feste-3-Ebenen-Struktur.md)
-- [specs/011-shake-to-undo/research.md: R2, R3, R4, R7](../../specs/011-shake-to-undo/research.md)
-- [specs/011-shake-to-undo/data-model.md](../../specs/011-shake-to-undo/data-model.md)
+- [specs/011-shake-to-undo/research.md: R2, R3, R4, R7](../../../specs/011-shake-to-undo/research.md)
+- [specs/011-shake-to-undo/data-model.md](../../../specs/011-shake-to-undo/data-model.md)

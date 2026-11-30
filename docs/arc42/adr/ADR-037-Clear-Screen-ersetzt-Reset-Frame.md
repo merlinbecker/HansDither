@@ -68,5 +68,5 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-032: Reset Frame statt Delete Frame im Menü](ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md)
-- [specs/008-zoom-rotation-clearscreen/research.md: R4](../../specs/008-zoom-rotation-clearscreen/research.md)
-- [specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md: EM-01..03](../../specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md)
+- [specs/008-zoom-rotation-clearscreen/research.md: R4](../../../specs/008-zoom-rotation-clearscreen/research.md)
+- [specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md: EM-01..03](../../../specs/008-zoom-rotation-clearscreen/contracts/zoom-pixel-editor-updates.md)

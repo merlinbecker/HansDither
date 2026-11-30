@@ -69,6 +69,6 @@ Siehe Options-Tabelle oben — vollständige Herleitung in
 
 ## Related
 - [ADR-032: Reset Frame statt Delete Frame im Menü](ADR-032-Reset-Frame-statt-Delete-Frame-im-Menue.md)
-- [specs/006-editor-ui-polish/research.md: R4](../../specs/006-editor-ui-polish/research.md)
-- [specs/006-editor-ui-polish/data-model.md: Abschnitt 4](../../specs/006-editor-ui-polish/data-model.md)
-- [specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md: Abschnitt 4](../../specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md)
+- [specs/006-editor-ui-polish/research.md: R4](../../../specs/006-editor-ui-polish/research.md)
+- [specs/006-editor-ui-polish/data-model.md: Abschnitt 4](../../../specs/006-editor-ui-polish/data-model.md)
+- [specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md: Abschnitt 4](../../../specs/006-editor-ui-polish/contracts/editor-room-ui-polish.md)

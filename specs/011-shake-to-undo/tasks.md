@@ -117,7 +117,7 @@ Reale Dateien flach in `Source/` — **kein** `Source/Rooms/` oder `Source/Model
 
 ## Phase 6: Polish, Architektur-Evidenz & Cross-Cutting
 
-**Purpose**: Constitution-V-Gates final, arc42/ADR-Evidenz (Constitution III + iSAQB-Preset), Qualitätsszenarien, Hardware-Integration.
+**Purpose**: Constitution-V-Gates final, docs/arc42/ADR-Evidenz (Constitution III + iSAQB-Preset), Qualitätsszenarien, Hardware-Integration.
 
 ### Constitution V — Gates (blockierend)
 
@@ -126,14 +126,14 @@ Reale Dateien flach in `Source/` — **kein** `Source/Rooms/` oder `Source/Model
 
 ### arc42-Evidenz (Constitution III, Owner: `/speckit-implement` + Merlin)
 
-- [X] T033 [P] `arc42/02-randbedingungen.md` — Accelerometer als **neue Eingabefähigkeit** eintragen (bisher ungenutzt); Batterie-Hinweis: Sensor nur in Tile/Zoom/Pixel-View aktiv.
-- [X] T034 [P] `arc42/04-loesungsstrategie.md` — Absatz „Schüttel-Undo": Erkennung als Eigenlogik auf `playdate.readAccelerometer` (SDK ohne Shake-Event, SDK-First-Abweichung → ADR-044); Undo = Pre-State-Snapshots, sitzungslokal, kein Speicherformat betroffen (ADR-045).
-- [X] T035 [P] `arc42/05-bausteinsicht.md` — neue Bausteine `UndoHistory`, `ShakeDetector`, `UndoPrompt` + Einbindepunkte (`EditorRoom` besitzt Verlauf/Detektor; `ZoomRoom`/`PixelRoom`/`FrameManagementView` melden Operationen bzw. füttern den Detektor).
-- [X] T036 [P] `arc42/06-laufzeitsicht.md` — Sequenz „Schütteln → `ShakeDetector`-Kante → `undoRequest`/`peekValid` → `UndoPrompt` → (A) `commitAndReturn` + `undoLast` → `applyContentEntry`/`applyDeleteFrameEntry` + Navigation".
-- [X] T037 [P] `arc42/08-querschnittliche-konzepte.md` — Eingabe-/Modalitätskonzept um den vollmodalen `UndoPrompt` (schluckt A/B/D-Pad/Crank) und den Accelerometer-Lebenszyklus (Start in `entered()` der Editier-Views, Stopp beim Rücksprung zu `SelectionRoom`) erweitern.
-- [X] T038 `arc42/09-architekturentscheidungen.md` + `arc42/adr/` — **ADR-044** `ADR-044-Schuettel-Erkennung-Accelerometer.md` (SDK ohne Shake-Event; `T/W/R`-Algorithmus; Sensor nur in Editier-Views; Start-Parameter `T≈0.85 g` / `W≈500 ms` / `R≈1200 ms`, Endwerte nach Hardware-Test — Spec Open #4), **ADR-045** `ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md` (fix 3 Einträge, nur 4 Operationstypen, Voll-Snapshot je Zelle Index+Bild, `deleteFrame` = tiefe Kopie, keine Persistenz, 12-Grenze in `peekValid`), **ADR-046** `ADR-046-Modaler-Undo-Dialog.md` (Wiederverwendung des `SelectionRoom`-Bestätigungsmusters; vollständige Modalität gegen belegte Eingaben). In Kapitel 9 je einen Kurzeintrag mit Link anlegen.
-- [X] T039 [P] `arc42/10-qualitaetsanforderungen.md` — Qualitätsszenarien: Robustheit (Clear-Screen-Undo stellt Ebeneninhalt in < 1 s vollständig her), Performance (`ShakeDetector:feed` + `readAccelerometer` pro Frame ohne FPS-Einbruch im Zoom View), Speicher (3 Einträge, worst case ein `deleteFrame`-Snapshot, < ~100 KB).
-- [X] T040 [P] `arc42/11-risiken-und-technische-schulden.md` — 5 Risikoeinträge aus `spec.md`/`plan.md` übernehmen (Fehlalarm; Accelerometer-Polling ↔ Zoom-FPS; Snapshot-Speicher; ungültige Einträge durch Struktur-Änderung; Dialog-Eingabekollision) mit Gegenmaßnahme + Status.
+- [X] T033 [P] `docs/arc42/02-randbedingungen.md` — Accelerometer als **neue Eingabefähigkeit** eintragen (bisher ungenutzt); Batterie-Hinweis: Sensor nur in Tile/Zoom/Pixel-View aktiv.
+- [X] T034 [P] `docs/arc42/04-loesungsstrategie.md` — Absatz „Schüttel-Undo": Erkennung als Eigenlogik auf `playdate.readAccelerometer` (SDK ohne Shake-Event, SDK-First-Abweichung → ADR-044); Undo = Pre-State-Snapshots, sitzungslokal, kein Speicherformat betroffen (ADR-045).
+- [X] T035 [P] `docs/arc42/05-bausteinsicht.md` — neue Bausteine `UndoHistory`, `ShakeDetector`, `UndoPrompt` + Einbindepunkte (`EditorRoom` besitzt Verlauf/Detektor; `ZoomRoom`/`PixelRoom`/`FrameManagementView` melden Operationen bzw. füttern den Detektor).
+- [X] T036 [P] `docs/arc42/06-laufzeitsicht.md` — Sequenz „Schütteln → `ShakeDetector`-Kante → `undoRequest`/`peekValid` → `UndoPrompt` → (A) `commitAndReturn` + `undoLast` → `applyContentEntry`/`applyDeleteFrameEntry` + Navigation".
+- [X] T037 [P] `docs/arc42/08-querschnittliche-konzepte.md` — Eingabe-/Modalitätskonzept um den vollmodalen `UndoPrompt` (schluckt A/B/D-Pad/Crank) und den Accelerometer-Lebenszyklus (Start in `entered()` der Editier-Views, Stopp beim Rücksprung zu `SelectionRoom`) erweitern.
+- [X] T038 `docs/arc42/09-architekturentscheidungen.md` + `docs/arc42/adr/` — **ADR-044** `ADR-044-Schuettel-Erkennung-Accelerometer.md` (SDK ohne Shake-Event; `T/W/R`-Algorithmus; Sensor nur in Editier-Views; Start-Parameter `T≈0.85 g` / `W≈500 ms` / `R≈1200 ms`, Endwerte nach Hardware-Test — Spec Open #4), **ADR-045** `ADR-045-Undo-Modell-3-Schritt-sitzungslokal.md` (fix 3 Einträge, nur 4 Operationstypen, Voll-Snapshot je Zelle Index+Bild, `deleteFrame` = tiefe Kopie, keine Persistenz, 12-Grenze in `peekValid`), **ADR-046** `ADR-046-Modaler-Undo-Dialog.md` (Wiederverwendung des `SelectionRoom`-Bestätigungsmusters; vollständige Modalität gegen belegte Eingaben). In Kapitel 9 je einen Kurzeintrag mit Link anlegen.
+- [X] T039 [P] `docs/arc42/10-qualitaetsanforderungen.md` — Qualitätsszenarien: Robustheit (Clear-Screen-Undo stellt Ebeneninhalt in < 1 s vollständig her), Performance (`ShakeDetector:feed` + `readAccelerometer` pro Frame ohne FPS-Einbruch im Zoom View), Speicher (3 Einträge, worst case ein `deleteFrame`-Snapshot, < ~100 KB).
+- [X] T040 [P] `docs/arc42/11-risiken-und-technische-schulden.md` — 5 Risikoeinträge aus `spec.md`/`plan.md` übernehmen (Fehlalarm; Accelerometer-Polling ↔ Zoom-FPS; Snapshot-Speicher; ungültige Einträge durch Struktur-Änderung; Dialog-Eingabekollision) mit Gegenmaßnahme + Status.
 
 ### Architektur-Review & Qualitätsszenario-Validierung (iSAQB-Preset)
 
@@ -174,7 +174,7 @@ Reale Dateien flach in `Source/` — **kein** `Source/Rooms/` oder `Source/Model
 
 - **Phase 2**: T003, T004, T005 (drei neue Dateien) parallel; danach T007/T008/T009 (Testabschnitte, verschiedene Blöcke) parallel; T006 vor T008.
 - **Phase 3**: nach T013 laufen T014+T016+T017+T019 (verschiedene Dateien) parallel; Test-Tasks T022/T023 [P].
-- **Phase 6**: T033–T037 + T039 + T040 sind alle verschiedene arc42-Dateien → vollständig parallel [P] (T038 berührt `arc42/09` + drei ADR-Dateien, separat).
+- **Phase 6**: T033–T037 + T039 + T040 sind alle verschiedene arc42-Dateien → vollständig parallel [P] (T038 berührt `docs/arc42/09` + drei ADR-Dateien, separat).
 
 ---
 
@@ -195,13 +195,13 @@ Task: "tests/headless_tests.lua — Abschnitt UndoPrompt V17–V19 (T009)"
 ## Parallel Example: Phase 6 (arc42-Evidenz)
 
 ```bash
-Task: "arc42/02-randbedingungen.md — Accelerometer als neue Eingabefähigkeit (T033)"
-Task: "arc42/04-loesungsstrategie.md — Schüttel-Undo-Absatz (T034)"
-Task: "arc42/05-bausteinsicht.md — UndoHistory/ShakeDetector/UndoPrompt (T035)"
-Task: "arc42/06-laufzeitsicht.md — Sequenz Schütteln→Undo (T036)"
-Task: "arc42/08-querschnittliche-konzepte.md — Modalität + Sensor-Lebenszyklus (T037)"
-Task: "arc42/10-qualitaetsanforderungen.md — Robustheit/Performance/Speicher (T039)"
-Task: "arc42/11-risiken-und-technische-schulden.md — 5 Risiken (T040)"
+Task: "docs/arc42/02-randbedingungen.md — Accelerometer als neue Eingabefähigkeit (T033)"
+Task: "docs/arc42/04-loesungsstrategie.md — Schüttel-Undo-Absatz (T034)"
+Task: "docs/arc42/05-bausteinsicht.md — UndoHistory/ShakeDetector/UndoPrompt (T035)"
+Task: "docs/arc42/06-laufzeitsicht.md — Sequenz Schütteln→Undo (T036)"
+Task: "docs/arc42/08-querschnittliche-konzepte.md — Modalität + Sensor-Lebenszyklus (T037)"
+Task: "docs/arc42/10-qualitaetsanforderungen.md — Robustheit/Performance/Speicher (T039)"
+Task: "docs/arc42/11-risiken-und-technische-schulden.md — 5 Risiken (T040)"
 ```
 
 ---
@@ -219,7 +219,7 @@ Task: "arc42/11-risiken-und-technische-schulden.md — 5 Risiken (T040)"
 
 - + US2 (Phase 4): 3-Schritt-Verlauf + FIFO nachweisen → Gate → Commit.
 - + US3 (Phase 5): volle Modalität + Meldungen + Op-Label → Gate → Commit.
-- Phase 6: arc42/ADR/Qualitätsszenarien + Hardware-Integration (SC-006, Spec Open #4).
+- Phase 6: docs/arc42/ADR/Qualitätsszenarien + Hardware-Integration (SC-006, Spec Open #4).
 
 ---
 
