@@ -88,3 +88,11 @@ Als Entwickler bekomme ich eine rote CI, wenn ich Mermaid einchecke oder ein Dia
 ## Betroffene arc42-Kapitel
 
 Kap. 2 (Randbedingungen: Doku-Regel), Kap. 5 und 6 (Diagramme), Kap. 8 (Doku als Konzept, falls vorhanden), Kap. 9 (AD-067, ADR-067).
+
+## Nachtrag: kaputte relative Links (2026-11-30)
+
+Der Link-Check der Architektur-Seite fand 13 kaputte relative Links, ohne eigene Spec behoben (Branch `fix-doku-links`):
+
+- ADR-025 bis ADR-028 (`docs/arc42/adr/`): Verweise auf `plan.md`, `research.md` und `contracts/backend-api.md` zeigen jetzt auf `specs/005-backend-service/`, die Verweise auf `auth.php`, `validation.php` und `renderer.php` auf `backend/includes/`. Anker an die tatsaechlichen Ueberschriften angepasst: PIN-Hashing steht in R4 (PIN-Authentifizierung), Dateivalidierung in R2, PNG-Rendering in R3, E-08 mit vollem Ueberschriften-Anker.
+- `specs/004`, `005` und `010` `checklists/requirements.md`: Link auf `../spec.md`.
+- `specs/010-…/research.md`: ADR-043 liegt unter `docs/arc42/adr/`.

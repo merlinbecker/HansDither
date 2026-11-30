@@ -75,5 +75,5 @@ Nach der Implementierung bestätigt sich die Entscheidung:
 
 ## Related
 - [ADR-025: PHP/MySQL auf all-inkl.com](ADR-025-PHP-MySQL-auf-all-inkl.md)
-- [auth.php: Implementierung](auth.php)
-- [research.md: R6 – PIN-Hashing](research.md#r6-pin-hashing-strategie)
+- [auth.php: Implementierung](../../../backend/includes/auth.php)
+- [research.md (Spec 005): R4 – PIN-Authentifizierung und Rate Limiting](../../../specs/005-backend-service/research.md#r4-pin-authentifizierung-und-rate-limiting)

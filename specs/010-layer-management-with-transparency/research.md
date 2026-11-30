@@ -279,7 +279,7 @@ nur die Ausgangszelle. Innerhalb der Zelle bleibende Pixel wandern einfach
 In-Zell-Verschiebungen“ war eine Fehleinschaetzung. ~2500 Ops/Tastendruck,
 also synchron je Tastendruck; die aufgeschobene Materialisierung entfaellt.
 `LayerModel.shiftLayerContent` + `decodeLayerGrid`/`materializeShiftedGrid`/
-`imageFromGrid` sind entfernt. Details: [ADR-043](adr/ADR-043-Pixel-Verschiebung-pro-Tile.md).
+`imageFromGrid` sind entfernt. Details: [ADR-043](../../docs/arc42/adr/ADR-043-Pixel-Verschiebung-pro-Tile.md).
 
 ---
 

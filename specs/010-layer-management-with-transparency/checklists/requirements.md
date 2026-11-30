@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-31
 
-**Feature**: [Link to spec.md](spec.md)
+**Feature**: [Link to spec.md](../spec.md)
 
 ---
 

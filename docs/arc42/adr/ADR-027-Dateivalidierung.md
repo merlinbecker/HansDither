@@ -130,6 +130,6 @@ Nach der Implementierung bestätigt sich die Entscheidung:
 
 ## Related
 - [ADR-025: PHP/MySQL auf all-inkl.com](ADR-025-PHP-MySQL-auf-all-inkl.md)
-- [validation.php: Implementierung](validation.php)
-- [contracts/backend-api.md: C-01 – Upload-Dateien](contracts/backend-api.md#c-01-upload-dateien)
-- [research.md: R7 – Dateivalidierung](research.md#r7-dateivalidierung)
+- [validation.php: Implementierung](../../../backend/includes/validation.php)
+- [contracts/backend-api.md: C-01 – Upload-Dateien](../../../specs/005-backend-service/contracts/backend-api.md#c-01-upload-dateien)
+- [research.md (Spec 005): R2 – Dateivalidierung](../../../specs/005-backend-service/research.md#r2-dateivalidierung--nur-pdi-und-json-erlauben)

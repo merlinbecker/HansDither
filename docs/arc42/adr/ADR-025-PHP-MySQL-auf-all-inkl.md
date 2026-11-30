@@ -65,4 +65,4 @@ Nach der Implementierung bestätigt sich die Entscheidung:
 - [ADR-026: PIN-Hashing-Strategie](ADR-026-PIN-Hashing.md)
 - [ADR-027: Dateivalidierung](ADR-027-Dateivalidierung.md)
 - [ADR-028: PNG-Rendering](ADR-028-PNG-Rendering.md)
-- [plan.md: Technical Context](plan.md#technical-context)
+- [plan.md: Technical Context](../../../specs/005-backend-service/plan.md#technical-context)

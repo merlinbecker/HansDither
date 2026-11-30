@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-07-12
-**Feature**: [Backend-Synchronisation für Hans Dither](spec.md)
+**Feature**: [Backend-Synchronisation für Hans Dither](../spec.md)
 
 ## Content Quality
 
