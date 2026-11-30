@@ -4,15 +4,27 @@
 
 Das Gesamtsystem besteht aus einer Room-Orchestrierung mit drei Editierstufen und einem nativen Persistenzpfad: TitleRoom -> SelectionRoom -> EditorRoom <-> ZoomRoom <-> PixelRoom; Speichern und Laden laufen ueber ImageStore/ImageStoreCodec (PDI-Tilemap + Positions-JSON, AD-017).
 
-```mermaid
-graph LR
-    Title["TitleRoom\n(Splash)"] -->|A| Selection["SelectionRoom\n(Hub, 3x3-Auswahl)"]
-    Selection -->|"A: Bild oeffnen / neu"| Editor["EditorRoom\n(25x15 Tiles)"]
-    Editor <-->|"B + Crank"| Zoom["ZoomRoom\n(24x24 Raster)"]
-    Zoom <-->|"B + Crank"| Pixel["PixelRoom\n(16x16 Pixel)"]
-    Selection -.->|"new / copy / delete"| Store[("ImageStore + Codec\nsaves/…")]
-    Editor -.->|"Load / Save\n(RoomOperation)"| Store
-    Title -.->|"Preview lesen"| Store
+```plantuml
+@startuml
+!include C4_Component.puml
+!include stil.puml
+Person(user, "Nutzer")
+Container_Boundary(app, "Editor-App") {
+  Component(titleRoom, "TitleRoom", "Splash", "nur Einstieg, kein Weg zurueck")
+  Component(sel, "SelectionRoom", "Basis-Ebene", "Bilder waehlen, anlegen, kopieren, loeschen")
+  Component(edit, "EditorRoom", "25x15 Tiles", "Bild als Tilemap malen und animieren")
+  Component(zoom, "ZoomRoom", "3x3 Tiles", "feiner malen im Kontext der Nachbarn")
+  Component(pixel, "PixelRoom", "16x16 Pixel", "ein Tile pixelgenau")
+}
+ContainerDb(store, "ImageStore + Codec", "saves/", "PDI-Tilemap + Positions-JSON")
+Rel(user, titleRoom, "A")
+Rel(titleRoom, sel, "A")
+Rel(sel, edit, "Bild oeffnen")
+BiRel(edit, zoom, "B + Kurbel")
+BiRel(zoom, pixel, "B + Kurbel")
+Rel_R(sel, store, "Index, Previews")
+Rel_R(edit, store, "laden / save + exit")
+@enduml
 ```
 
 Die Navigation ist bewusst gerichtet: Der TitleRoom ist eine Einbahnstrasse (nur Splash), der SelectionRoom ist die Basis-Ebene — B fuehrt dort nicht zurueck. Zurueck aus dem Editor geht es ausschliesslich ueber "save + exit" (Systemmenue); innerhalb der Zoomkette navigiert B+Crank in beide Richtungen.
@@ -20,9 +32,9 @@ Die Navigation ist bewusst gerichtet: Der TitleRoom ist eine Einbahnstrasse (nur
 ### 5.1.1 C4 Ebene 2 — Container
 
 ```plantuml
-@startuml C4-2_Container
-!include <C4/C4_Container>
-LAYOUT_TOP_DOWN()
+@startuml
+!include C4_Container.puml
+!include stil.puml
 skinparam wrapWidth 160
 skinparam maxMessageSize 160
 
@@ -121,10 +133,9 @@ Wegen des Hub-Charakters von `EditorRoom` in zwei Sichten aufgeteilt:
 **Diagramm 1 — Room-Ebene**
 
 ```plantuml
-@startuml C4-3a1_Room_Ebene
-!include <C4/C4_Component>
-LAYOUT_TOP_DOWN()
-HIDE_STEREOTYPE()
+@startuml
+!include C4_Component.puml
+!include stil.puml
 skinparam wrapWidth 155
 skinparam maxMessageSize 150
 
@@ -132,15 +143,15 @@ Person(user, "Spieler / Kreative:r")
 System_Ext(web, "Sync-Backend (PHP)")
 
 Container_Boundary(app, "Editor-App - Room-Ebene (main.lua verdrahtet + startet alle Rooms via switchRoom)") {
-  Component(title, "TitleRoom", , "Splash; A -> SelectionRoom")
+  Component(titleRoom, "TitleRoom", , "Splash; A -> SelectionRoom")
   Component(sel, "SelectionRoom", , "3x3-Bildauswahl, Anlage/Kopie/Loeschen, Kurbel-Sync-Geste")
   Component(edit, "EditorRoom", , "Tile-Editor 25x15 - Hub, Innenleben siehe Diagramm 2 / 5.2.3")
   Component(zoom, "Zoom-/Pixel-/Frame-View", , "Zoomstufen 2x2 / 1x1, 90-Grad-Rotation, Frame-Umordnen/-Loeschen")
   Component(sync, "SyncService", , "Pairing / Login / Multipart-Upload, QR+PIN-Screen")
 }
 
-Rel_D(user, title, "A")
-Rel_D(title, sel, "switchRoom")
+Rel_D(user, titleRoom, "A")
+Rel_D(titleRoom, sel, "switchRoom")
 Rel_D(sel, edit, "setImage(id) + switchRoom")
 Rel_D(edit, zoom, "B + Crank: rein / raus")
 Rel_D(sel, sync, "Kurbel >= 720 Grad loest aus")
@@ -151,10 +162,9 @@ Rel_D(sync, web, "HTTPS")
 **Diagramm 2 — EditorRoom-Innenleben**
 
 ```plantuml
-@startuml C4-3a2_EditorRoom_Innenleben
-!include <C4/C4_Component>
-LAYOUT_TOP_DOWN()
-HIDE_STEREOTYPE()
+@startuml
+!include C4_Component.puml
+!include stil.puml
 skinparam wrapWidth 160
 skinparam maxMessageSize 150
 
@@ -163,7 +173,7 @@ ContainerDb_Ext(store, "Lokaler Datastore", , "sheet.pdi, frames.json, preview.p
 Container_Boundary(app, "Editor-App - EditorRoom-Innenleben") {
   Component(edit, "EditorRoom", , "haelt imageData; einziger Anwendungs-Einstieg fuer Undo")
   Component(layer, "LayerModel", , "3-Ebenen-Modell, Pixel-Verschiebung, Composite-Cache (SDK-frei)")
-  Component(undo, "Undo-Subsystem", , "UndoHistory (Ringpuffer 3) - ShakeDetector - UndoPrompt (modal). Code-Ebene: 5.3.3")
+  Component(undo, "Undo-Subsystem", , "UndoHistory (Ringpuffer 3) - ShakeDetector - UndoPrompt (modal). Komponenten: 5.3.3")
   Component(persist, "ImageStore / ImageStoreCodec", , "Save/Load in Phasen (Coroutinen ueber RoomOperation + loadingBar), Tile-Dedup (FNV-1a) + Bereinigung")
 }
 
@@ -303,57 +313,28 @@ Interne Logik:
 - Verarbeitung: Sheet komponieren -> frames.json aufbauen -> Dateien schreiben -> Preview aus Frame 1 rendern -> Index aktualisieren (letzte Phase, C-06)
 - Output: saves/<id>/{sheet.pdi, frames.json, preview.pdi} + aktualisierter Index
 
-### 5.3.3 C4 Ebene 4 (Beispiel) — Undo-Subsystem
+### 5.3.3 Beispiel: Undo-Subsystem
 
-Die Code-Ebene wird nicht flaechendeckend gezeichnet; hier ein Beispiel fuer
-das in sich geschlossene Undo-Subsystem (Spec 011, AD-044..046). Details zu
+Die Code-Ebene wird nicht gezeichnet (Verfassung, Prinzip VI); hier die
+Komponenten des in sich geschlossenen Undo-Subsystems (Spec 011, AD-044..046). Details zu
 den Feldern/Regeln stehen in den ADRs und in Kap. 6.16.
 
 ```plantuml
-@startuml C4-4_Code_Undo
-skinparam wrapWidth 200
-skinparam classAttributeIconSize 0
-hide empty members
-
-class EditorRoom <<Room>> {
-  -undoHistory : UndoHistory
-  -shakeDetector : ShakeDetector
-  -shiftRun : Entry?
-  +onShakeSample(x,y,z, commitAndReturn?)
-  +undoRequest(commitAndReturn?)
-  +undoLast() : "applied" | "empty"
-  +record{Clear,Rotation,ShiftCandidates,DeleteFrame}()
-  -applyContentEntry(e) / applyDeleteFrameEntry(e)
+@startuml
+!include C4_Component.puml
+!include stil.puml
+Person(user, "Nutzer")
+Container_Boundary(app, "Editor-App, Undo-Subsystem") {
+  Component(shake, "ShakeDetector", "SDK-frei", "erkennt Schuetteln aus Beschleunigung; ohne SDK headless testbar")
+  Component(edit, "EditorRoom", "Room", "einziger Einstieg: nimmt vor jeder riskanten Operation einen Schnappschuss")
+  Component(prompt, "UndoPrompt", "modal", "fragt nach: kein versehentliches Undo durch Wackeln")
+  Component(hist, "UndoHistory", "SDK-frei", "hoechstens 3 Schritte, nur in der Sitzung: wenig Speicher")
 }
-class UndoHistory <<SDK-frei>> {
-  -entries : Entry[0..3]  // FIFO
-  +push / pop / clear / isEmpty
-  +peekValid(imageData) : Entry?, reason
-  +coalesceTarget(op, frameIdx, layerIdx) : Entry?
-}
-class ShakeDetector <<SDK-frei>> {
-  -T=0.85g  -W=500ms  -R=1200ms
-  +feed(x,y,z, nowMs) : bool
-  +reset()
-}
-class UndoPrompt <<Singleton, modal>> {
-  -isOpen / -label / -onConfirm
-  +open(label, onConfirm)  // No-op wenn offen
-  +handleA()  // schliesst, dann onConfirm() 1x
-  +handleB() / draw() / reset() / currentLabel()
-}
-class Entry <<record>> {
-  kind : content | deleteFrame
-  op : clear|rotate|shift|deleteFrame
-  frameIndex / layerArrayIndex
-  cells : idx -> (prevPosIndex, prevImage)
-  runOpen? ; (deleteFrame: index, frameLayersEntry, framesEntry?)
-}
-EditorRoom *-- UndoHistory
-EditorRoom *-- ShakeDetector
-EditorRoom ..> UndoPrompt : open / handleA / handleB
-UndoHistory o-- "0..3" Entry
-UndoPrompt ..> EditorRoom : onConfirm == undoLast()
+Rel_D(user, shake, "schuettelt")
+Rel_D(shake, edit, "Kante erkannt")
+Rel_D(edit, prompt, "Rueckfrage")
+Rel_D(prompt, edit, "A: Ja")
+Rel_D(edit, hist, "Schnappschuss, zuruecknehmen")
 @enduml
 ```
 
@@ -400,54 +381,39 @@ Feld-/Regel-Details in ADR-045/046.
 | `Dateisystem` | Speicherung von PDI/JSON/PNG-Dateien unter `/uploads/{UID}/` | all-inkl.com Hosting |
 
 **C4 Ebene 3 — Komponenten der Web-/API-Anwendung** (Verantwortungen siehe
-Tabelle oben; das Sequenz-nahe Flussbild folgt in 5.4.2):
+Tabelle oben; die Ablaeufe zeigt Kap. 6.8):
 
 ```plantuml
-@startuml C4-3b_Komponenten_Backend
-!include <C4/C4_Component>
-LAYOUT_TOP_DOWN()
-skinparam wrapWidth 155
-skinparam maxMessageSize 150
+@startuml
+!include C4_Component.puml
+!include stil.puml
+System_Ext(client, "Playdate / Browser")
 
-System_Ext(client, "Playdate-Client / Browser")
+skinparam wrapWidth 140
+Container_Boundary(web, "Web-/API-Anwendung (PHP 8)") {
+  Component(front, "Front Controller", "index.php, public/*.php", "ein Einstieg: Routing, Session, einheitliche Fehler")
+  Component(auth, "auth.php", "PHP", "PIN mit bcrypt, Sperre nach 3 Fehlversuchen")
+  Component(up, "upload_handler.php + validation.php", "PHP", "erst pruefen, dann speichern; Row-Lock haelt das 12-Bilder-Limit")
+  Component(rend, "renderer.php", "PHP GD", "PNG/GIF erst bei Bedarf, dann aus der Datei")
+}
+
 ContainerDb_Ext(db, "MySQL", "users, images, sessions")
 ContainerDb_Ext(files, "Datei-Ablage", "uploads/<uid>/")
 
-Container_Boundary(web, "Web-/API-Anwendung (PHP 8)") {
-  Component(front, "Front Controller", "index.php + public/*.php + .htaccess", "Routing, Session-Pruefung, einheitliches JSON-Fehlerformat")
-  Component(auth, "auth.php", "PHP", "Pairing, Login, bcrypt-PIN, Rate-Limiting (3/5min), Session-Token")
-  Component(up, "upload_handler.php", "PHP", "Transaktion + Row-Lock, 12-Bilder-Limit, Dateibenennung, Cleanup")
-  Component(val, "validation.php + pdi_parser.php", "PHP", "PDI Magic-Bytes + Parsing, frames.json Struktur-Schema, 300-KB-Limit")
-  Component(rend, "renderer.php + gif_encoder.php", "PHP GD", "Frame-PNG / Tilemap-PNG / GIF on-demand")
-  Component(dbc, "database.php", "PHP", "DB-Verbindung (Singleton), Prepared Statements, Transaktions-Wrapper")
-}
-
-Rel_D(client, front, "HTTPS", "GET / POST")
-Rel_D(front, auth, "prueft Token / paart")
-Rel_D(front, up, "leitet Upload weiter")
-Rel_D(up, val, "validiert Datei")
-Rel_D(front, rend, "fordert Render an")
-Rel_D(auth, dbc, "liest / schreibt")
-Rel_D(up, dbc, "liest / schreibt")
-Rel_D(dbc, db, "SQL")
-Rel_D(up, files, "speichert Upload")
-Rel_D(rend, files, "liest PDI / schreibt PNG-GIF")
+Rel_D(client, front, "HTTPS")
+Rel_D(front, auth, "Token, Pairing")
+Rel_D(front, up, "Upload")
+Rel_D(front, rend, "Download")
+Rel_D(auth, db, "SQL")
+Rel_D(up, db, "SQL")
+Rel_D(up, files, "ablegen")
+Rel_D(rend, files, "lesen, cachen")
 @enduml
 ```
 
 ### 5.4.2 Ebene 2: Backend-Architektur
 
-```mermaid
-graph TD
-    Client[Playdate/Browser] -->|HTTP/HTTPS| Backend[Backend-Service]
-    Backend -->|1. UID + PIN| Auth[Authentifizierung]
-    Backend -->|2. PDI + JSON| Upload[Upload-Handler]
-    Backend -->|3. Dateivalidierung| Validation[validation.php]
-    Backend -->|4. Speicherung| DB[(MySQL)]
-    Backend -->|5. Dateisystem| FS[/uploads/{UID}/]
-    Backend -->|6. PNG-Rendering| Renderer[renderer.php]
-    Backend -->|7. Response| Client
-```
+Das fruehere Flussbild an dieser Stelle entfaellt (Spec 021): die Bausteine zeigt C4 Ebene 3 in 5.4.1, die Ablaeufe zeigt Kap. 6.8.
 
 **Interne Logik:**
 - **Authentifizierungsfluss:** UID-Eingabe → (UID existiert?) → Login oder Pairing → Session-Token (UUID, 30 Min Gültigkeit)

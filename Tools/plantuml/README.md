@@ -15,11 +15,14 @@ Graphviz; die Jar (MIT-Variante) steht mit Version und SHA-256 in `plantuml.lock
 
 ## Herkunft
 
-Unveränderte Kopie aus dem Repo Pocket Concierge (`tools/plantuml/`, dort Spec 019; Verweise auf
+Kopie aus dem Repo Pocket Concierge (`tools/plantuml/`, dort Spec 019; Verweise auf
 „Spec 019“ und `host/lib/archsite` in den Dateien beziehen sich auf jenes Repo):
 
 - `pumldoc.py`, `test_pumldoc.py`, `stil.puml`, `plantuml.lock`
 - `c4/`: C4-PlantUML v2.14.0 (MIT, siehe `c4/LICENSE`), Quelle und Prüfsumme in `c4/VERSION`
+
+Einzige Änderung: Die Meldung zu Mermaid in `pumldoc.py` nennt Prinzip VI (Verfassung dieses Repos)
+statt VIII.
 
 Hier liegt der Ordner unter `Tools/` statt `tools/`, weil es `Tools/` schon gibt und beide Namen auf
 macOS zusammenfallen würden. Abgleich: Dateien aus Pocket Concierge erneut kopieren und die CI „Docs“

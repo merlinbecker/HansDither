@@ -4,22 +4,28 @@ Die Diagramme zeigen bewusst nur die architekturrelevanten Interaktionen zwische
 
 ## 6.1 Szenario: Spielstart bis Editor
 
-```mermaid
-sequenceDiagram
-    actor N as Nutzer
-    participant T as TitleRoom
-    participant S as SelectionRoom
-    participant E as EditorRoom
-    participant C as ImageStore/Codec
-
-    N->>T: A
-    T->>S: switchRoom
-    S->>C: listImages / Previews
-    N->>S: A auf Bild
-    S->>E: setImage(id) + switchRoom
-    E->>C: Load-Coroutine (RoomOperation)
-    C-->>E: imageData (frameweise Phasen)
-    Note over E: Tilemap zeigt Frame 1
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer" as N
+participant "TitleRoom" as T
+participant "SelectionRoom" as S
+participant "EditorRoom" as E
+database "ImageStore\n+ Codec" as C
+N -> T : A
+T -> S : Raum wechseln
+S -> C : Index und Previews
+N -> S : Bild waehlen
+S -> E : Bild setzen,\nRaum wechseln
+E -> C : laden in Phasen\n(Coroutine, Ladebalken)
+C --> E : Bilddaten
+note over E
+  Frame 1 sichtbar.
+  Bei Ladefehler zurueck
+  zur Auswahl, kein Absturz.
+end note
+@enduml
 ```
 
 1. Runtime startet und importiert alle Rooms.
@@ -62,17 +68,23 @@ Ergebnis: Bis zu 12 Frames sind per Crank erstell- und durchlaufbar, ausschliess
 
 ## 6.4 Szenario: Zoomkette EditorRoom -> ZoomRoom -> PixelRoom
 
-```mermaid
-sequenceDiagram
-    participant E as EditorRoom
-    participant Z as ZoomRoom
-    participant P as PixelRoom
-
-    E->>Z: setFromEditorContext (3x3-Slots + Raster)
-    Z->>P: setCurrentTile (Arbeitsbild, 16x16)
-    P-->>Z: setNewTile / updateExistingTile
-    Z-->>E: applyTileEdits (nur geaenderte Slots)
-    Note over E: Dedup via hashIndex + Pixelvergleich
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+participant "EditorRoom" as E
+participant "ZoomRoom" as Z
+participant "PixelRoom" as P
+E -> Z : 3x3-Kontext um den Cursor
+Z -> P : ein Tile in 16x16 Pixeln
+P --> Z : neues Tile oder\n"All Similar" fuer alle Verwendungen
+Z --> E : nur geaenderte Slots
+note over E
+  Dedup: ein gleiches Tile wird
+  wiederverwendet, unveraenderte
+  Slots erzeugen keine neuen Tiles.
+end note
+@enduml
 ```
 
 1. Im EditorRoom wird B gehalten und der Crank-Trigger erreicht (Tick-Akkumulation); waehrend B gehalten ist, loest der Crank keine Frame-Wechsel aus.
@@ -86,23 +98,31 @@ Ergebnis: Pixelgenaue Aenderungen ueber alle drei Stufen; unveraenderte Slots er
 
 ## 6.5 Szenario: Autosave beim Verlassen
 
-```mermaid
-sequenceDiagram
-    actor N as Nutzer
-    participant E as EditorRoom
-    participant O as RoomOperation
-    participant C as ImageStoreCodec
-    participant S as SelectionRoom
-
-    N->>E: Systemmenue "save + exit"
-    E->>O: start(Save-Coroutine)
-    loop pro Frame in update()
-        O->>C: coroutine.resume
-        C-->>O: Phase (Dedup … Index)
-    end
-    O-->>E: onComplete
-    E->>S: switchRoom
-    S->>S: entered(): Previews neu laden
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer" as N
+participant "EditorRoom" as E
+participant "RoomOperation" as O
+participant "ImageStoreCodec" as C
+participant "SelectionRoom" as S
+N -> E : "save + exit"
+E -> O : Speichern starten\n(Eingaben gesperrt)
+loop ein Schritt je Frame
+  O -> C : naechste Phase
+  C --> O : Dedup ... Index
+end
+O --> E : fertig
+E -> S : Raum wechseln
+S -> S : Previews neu laden
+note over O, C
+  Coroutine: die Bildrate bleibt,
+  der Balken zeigt die Phase.
+  Index zuletzt: ein Abbruch
+  hinterlaesst kein halbes Bild.
+end note
+@enduml
 ```
 
 1. Nutzer waehlt im Systemmenue des EditorRoom "save + exit".
@@ -135,24 +155,25 @@ Das Browser-Tool importiert PNGs in Pulp-JSON-Dokumente (v0.2-Format) und ist mi
 
 ### 6.8.1 Szenario: UID-Verknüpfung (Pairing)
 
-```mermaid
-sequenceDiagram
-    actor U as Nutzer (Browser)
-    participant B as Backend-Service
-    participant A as Auth-Modul
-    participant D as Datenbank
-
-    U->>B: GET / (UID-Eingabe)
-    U->>B: GET /pair?uid=test-device-001
-    B->>D: SELECT uid FROM users WHERE uid = ?
-    D-->>B: Kein Ergebnis
-    B->>U: 200 OK (Pairing-Formular)
-    U->>B: POST /pair (uid, pin=1234)
-    B->>A: pair(uid, pin)
-    A->>D: INSERT INTO users (uid, pin_hash, ...)
-    D-->>A: Erfolg
-    A-->>B: {status: "success", uid: "..."}
-    B->>U: 201 Created
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer\n(Browser)" as U
+participant "Backend" as B
+database "MySQL" as D
+U -> B : UID eingeben
+B -> D : UID bekannt?
+D --> B : nein
+B --> U : Pairing-Formular
+U -> B : PIN (4 Ziffern)
+B -> D : UID + PIN-Hash (bcrypt)
+B --> U : 201 verknuepft
+note over B, D
+  Die PIN wird nie im Klartext
+  gespeichert.
+end note
+@enduml
 ```
 
 1. Nutzer gibt UID in das Formular auf der Startseite ein
@@ -166,50 +187,30 @@ sequenceDiagram
 
 ### 6.8.2 Szenario: Login und Images-Liste
 
-```mermaid
-sequenceDiagram
-    actor U as Nutzer (Browser)
-    participant B as Backend-Service
-    participant A as Auth-Modul
-    participant D as Datenbank
-    participant I as Images-Modul
-
-    U->>B: GET / (UID-Eingabe: test-device-001)
-    B->>D: SELECT uid FROM users WHERE uid = ?
-    D-->>B: Ergebnis gefunden
-    B->>U: 302 Redirect /login?uid=test-device-001
-    U->>B: GET /login?uid=test-device-001
-    U->>B: POST /login (uid, pin=1234)
-    B->>A: login(uid, pin)
-    A->>D: SELECT pin_hash, failed_attempts FROM users WHERE uid = ?
-    D-->>A: pin_hash
-    A->>A: password_verify(pin, pin_hash)
-    alt PIN korrekt
-        A->>D: INSERT INTO sessions (token, uid, expires_at)
-        A->>D: UPDATE users SET failed_attempts = 0
-        A-->>B: {status: "success", session_token: "...", uid: "..."}
-        B->>U: 200 OK
-        U->>B: GET /images?uid=...&token=...
-        B->>A: validateToken(token)
-        A->>D: SELECT token, uid FROM sessions WHERE token = ?
-        D-->>A: Session-Daten
-        A-->>B: {uid: "..."}
-        B->>I: getAllImages(uid)
-        I->>D: SELECT * FROM images WHERE uid = ?
-        D-->>I: Images-Liste
-        I-->>B: Images-Daten
-        B->>U: 200 OK (Images-Liste als HTML/JSON)
-    else PIN falsch
-        A->>D: UPDATE users SET failed_attempts = failed_attempts + 1
-        alt failed_attempts >= 3
-            A->>D: UPDATE users SET locked_until = NOW() + INTERVAL 5 MINUTE
-            A-->>B: {error: "Zu viele Fehlversuche", http_code: 429}
-            B->>U: 429 Too Many Requests
-        else
-            A-->>B: {error: "UID oder PIN ungültig", http_code: 400}
-            B->>U: 400 Bad Request
-        end
-    end
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer\n(Browser)" as U
+participant "Backend" as B
+database "MySQL" as D
+U -> B : UID
+B -> D : UID bekannt?
+B --> U : Login-Formular
+U -> B : PIN
+B -> D : Hash und Fehlversuche
+alt PIN stimmt
+  B -> D : Session (30 Min),\nZaehler zuruecksetzen
+  B --> U : Bilderliste
+else PIN falsch
+  B -> D : Fehlversuch zaehlen
+  B --> U : 400, ab 3 Fehlversuchen\n429 und 5 Min gesperrt
+end
+note over B, D
+  Die Sperre macht Raten der
+  4-stelligen PIN unattraktiv.
+end note
+@enduml
 ```
 
 1. Nutzer gibt bestehende UID ein
@@ -224,33 +225,28 @@ sequenceDiagram
 
 ### 6.8.3 Szenario: PDI + JSON Upload
 
-```mermaid
-sequenceDiagram
-    actor U as Nutzer (Browser)
-    participant B as Backend-Service
-    participant A as Auth-Modul
-    participant V as Validation-Modul
-    participant UH as Upload-Handler
-    participant D as Datenbank
-    participant F as Dateisystem
-
-    U->>B: POST /upload.php (pdi, json, uid, token)
-    B->>A: validateToken(token)
-    A-->>B: {uid: "..."}
-    B->>UH: handleUpload(uid, pdi_file, json_file)
-    UH->>V: validateUploadedFile(pdi_file)
-    V->>V: Prüfe Magic Bytes (PDI\x00) + Header
-    V-->>UH: {valid: true}
-    UH->>V: validateUploadedFile(json_file)
-    V->>V: json_decode()
-    V-->>UH: {valid: true}
-    UH->>F: mkdir -p /uploads/{uid}
-    UH->>F: move_uploaded_file(pdi, /uploads/{uid}/{uuid}.pdi)
-    UH->>F: move_uploaded_file(json, /uploads/{uid}/{uuid}.json)
-    UH->>D: INSERT INTO images (id, uid, pdi_path, json_path)
-    D-->>UH: Erfolg
-    UH-->>B: {status: "success", image_id: "..."}
-    B->>U: 201 Created
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Client\n(Geraet, Browser)" as U
+participant "Backend" as B
+participant "Validierung" as V
+collections "uploads/<uid>/" as F
+database "MySQL" as D
+U -> B : PDI + JSON + Token
+B -> B : Token pruefen
+B -> V : PDI: Magic Bytes, Parsing\nJSON: Struktur, <= 300 KB
+V --> B : gueltig
+B -> F : Dateien ablegen
+B -> D : Bild-Datensatz
+B --> U : 201 + Bild-ID
+note over B, V
+  Erst pruefen, dann speichern:
+  ungueltige Dateien kommen
+  nicht in die Ablage.
+end note
+@enduml
 ```
 
 1. Nutzer wählt PDI- und JSON-Datei im Upload-Formular aus
@@ -265,51 +261,32 @@ sequenceDiagram
 
 ### 6.8.4 Szenario: Frame-/Tilemap-PNG Download (on-demand Rendering, Spec 009)
 
-```mermaid
-sequenceDiagram
-    actor U as Nutzer (Browser)
-    participant B as Backend-Service
-    participant A as Auth-Modul
-    participant UH as Upload-Handler
-    participant R as Renderer
-    participant D as Datenbank
-    participant F as Dateisystem
-
-    U->>B: GET /download/png/{image_id}?frame=N&token=...
-    B->>A: validateToken(token)
-    A-->>B: {uid: "..."}
-    B->>UH: getImage(image_id, uid)
-    UH->>D: SELECT * FROM images WHERE id = ? AND uid = ?
-    D-->>UH: Image-Daten
-    UH-->>B: Image-Daten
-    B->>UH: getFrameCount(image)
-    UH->>F: json_decode(json_path)
-    UH-->>B: frame_count
-    alt frame ausserhalb 0..frame_count-1
-        B->>U: 400 Bad Request
-    else Frame 0 UND png_path existiert
-        B->>F: readfile(png_path)
-        F-->>B: PNG-Daten
-        B->>U: 200 OK (image/png)
-    else Frame N>=1 UND Datei existiert bereits
-        B->>F: readfile({base}-frame-{N}.png)
-        F-->>B: PNG-Daten
-        B->>U: 200 OK (image/png)
-    else nicht generiert
-        B->>R: renderFrameToPng(image_id, uid, frame)
-        R->>F: loadPdiFile(pdi_path) + loadJsonFile(json_path)
-        F-->>R: PDI-/JSON-Daten
-        R->>R: composeFrame(assets, frame)
-        R->>F: imagepng() nach /uploads/{uid}/{base}.png (Frame 0) bzw. {base}-frame-{N}.png
-        alt Frame 0
-            R->>UH: savePngPath(image_id, png_path)
-            UH->>D: UPDATE images SET png_path = ? WHERE id = ?
-        end
-        R-->>B: png_path
-        B->>F: readfile(png_path)
-        F-->>B: PNG-Daten
-        B->>U: 200 OK (image/png)
-    end
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer\n(Browser)" as U
+participant "Backend" as B
+participant "Renderer\n(GD)" as R
+collections "uploads/<uid>/" as F
+U -> B : PNG fuer Frame N (Token)
+B -> B : Bild gehoert zur UID?\nN gueltig?
+alt N ausserhalb der Frames
+  B --> U : 400
+else PNG schon gerendert
+  B -> F : lesen
+  B --> U : 200 PNG
+else erster Abruf
+  B -> R : Frame aus PDI + JSON
+  R -> F : PNG ablegen
+  B --> U : 200 PNG
+end
+note over B, F
+  Gerendert wird erst bei Bedarf,
+  danach aus der Datei: der Upload
+  bleibt schnell, das Hosting entlastet.
+end note
+@enduml
 ```
 
 1. Nutzer klickt auf einen der Frame-Vorschau-/Downloadlinks in der Galerie (`?frame=N`, 0-basiert, spec.md Clarifications).
@@ -329,26 +306,26 @@ eine rein backend-interne Betrachtung FR-002/SC-005 nicht abdecken würde
 (research.md R6 der Spec 007-Planung: eine korrekte 403-Antwort allein
 genügt nicht, wenn der Client sie nicht unterscheidbar anzeigt).
 
-```mermaid
-sequenceDiagram
-    actor P as Playdate-Gerät (SyncService.lua)
-    participant B as Backend-Service
-    participant UH as Upload-Handler
-    participant D as Datenbank
-
-    P->>B: POST /upload.php (13. NEUES Bild derselben UID)
-    B->>UH: handleUpload(uid, pdi_file, json_file, client_image_id=null)
-    UH->>D: START TRANSACTION
-    UH->>D: SELECT uid FROM users WHERE uid = ? FOR UPDATE
-    D-->>UH: Row-Lock erteilt
-    UH->>D: SELECT COUNT(*) FROM images WHERE uid = ?
-    D-->>UH: count = 12
-    UH->>D: ROLLBACK
-    UH-->>B: {status: "error", http_code: 403, error: "Upload-Limit erreicht..."}
-    B->>P: 403 Forbidden
-    P->>P: attemptUpload(): status==403 -> reason="limit_reached"
-    P->>P: startUpload()-Callback: showStatus("Upload limit reached (12 images)")
-    Note over P: Anzeige unterscheidet sich sichtbar von "Upload failed" (Format-/Schema-Fehler) und "File too large to upload" (Größenfehler)
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+participant "Playdate\n(SyncService)" as P
+participant "Backend" as B
+database "MySQL" as D
+P -> B : Upload (13. Bild)
+B -> D : Transaktion,\nZeile der UID sperren
+B -> D : Bilder zaehlen
+D --> B : 12
+B -> D : Rollback
+B --> P : 403 Limit erreicht
+P -> P : eigene Meldung\n"Upload limit reached"
+note over B, D
+  Row-Lock: zwei gleichzeitige
+  Uploads koennen das Limit
+  nicht gemeinsam reissen.
+end note
+@enduml
 ```
 
 1. Gerät versucht ein 13. (neues, dem Backend unbekanntes) Bild hochzuladen
@@ -396,24 +373,29 @@ und verdeckt nie den aktiven Arbeitsbereich (FR-001..FR-003).
 
 ## 6.11 Szenario: Pause-Bild-Aufbau bei gameWillPause (Spec 006, US5, AD-031)
 
-```mermaid
-sequenceDiagram
-    actor N as Nutzer
-    participant OS as Playdate-OS
-    participant M as main.lua
-    participant E as EditorRoom
-
-    N->>OS: Menü-Taste (System-Pause)
-    OS->>M: playdate.gameWillPause()
-    alt currentRoom in {EditorRoom, ZoomRoom, PixelRoom}
-        M->>E: buildPauseMenuImage()
-        E->>E: Set unterschiedlicher Tile-Indizes ueber alle frames[*] (NICHT imagetable:getLength())
-        E->>E: bis zu 120 Vorschauen im 12x10-Raster zeichnen (x in [0,200))
-        E-->>M: 400x240-Bild
-        M->>OS: playdate.setMenuImage(image)
-    else sonst (z. B. SelectionRoom)
-        M->>OS: playdate.setMenuImage(nil)
-    end
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer" as N
+participant "Playdate-OS" as OS
+participant "main.lua" as M
+participant "EditorRoom" as E
+N -> OS : Menue-Taste
+OS -> M : gameWillPause
+alt Editor, Zoom oder Pixel aktiv
+  M -> E : Pausebild bauen
+  E -> E : bis zu 120 genutzte Tiles\nim Raster zeichnen
+  E --> M : 400x240-Bild
+  M -> OS : setMenuImage(Bild)
+else sonst
+  M -> OS : setMenuImage(nil)
+end
+note over E
+  Zeigt im Pausemenue, welche
+  Tiles das Bild wirklich nutzt.
+end note
+@enduml
 ```
 
 1. Der Bildaufbau läuft AUSSCHLIESSLICH beim tatsächlichen Pausieren, nicht
@@ -651,32 +633,32 @@ Overlay-Element die Cursor-Zelle; keine zwei Elemente ueberzeichnen sich.
 
 ## 6.19 Szenario: Kurbel rueckwaerts — Bild vom Backend aufs Geraet (Spec 012, ADR-050/051/054)
 
-```mermaid
-sequenceDiagram
-    participant U as Nutzer
-    participant S as SelectionRoom
-    participant Y as SyncService
-    participant B as Backend
-    participant C as ImageStoreCodec
-    U->>S: Kurbel rueckwaerts (getCrankChange < 0)
-    S->>S: acc -= |change| (Anzeige ab 15°: Ring + Pfeil runter + DOWNLOAD)
-    S->>Y: acc <= -720 -> startDownload()
-    Y->>B: POST /login (ggf. /pair + Retry)
-    B-->>Y: session_token
-    Y->>B: GET /sync/images (X-Session-Token)
-    B-->>Y: [{id, client_image_id, name, hash, ...}]
-    Y->>Y: classifyRemote (NEW / UPDATED, aktuelle entfallen)
-    Y-->>U: Liste (A waehlt, B schliesst)
-    U->>Y: A
-    Y->>B: GET /sync/sheet/{id}, GET /sync/frames/{id}
-    B-->>Y: PDI-Bytes, JSON
-    Y->>Y: Staging saves/_incoming schreiben
-    Y->>C: newLoadOperation("_incoming") (Validierung)
-    C-->>Y: imageData
-    Y->>Y: resolveTarget: ersetzen oder <name>-copy
-    Y->>C: createPreviewFromFrame, updateIndexAfterSave (zuletzt)
-    Y->>Y: Sync-Record {hash, lastEdited}
-    Y-->>U: "Downloaded: <name>" (B -> Raster neu, Bild selektiert)
+```plantuml
+@startuml
+!include stil.puml
+hide footbox
+actor "Nutzer" as U
+participant "SelectionRoom" as S
+participant "SyncService" as Y
+participant "Backend" as B
+database "ImageStore\n+ Codec" as C
+U -> S : Kurbel zwei Umdrehungen\nrueckwaerts
+S -> Y : Download starten
+Y -> B : Login, Liste der Server-Bilder
+B --> Y : id, Name, Hash
+Y -> Y : nur neue oder\ngeaenderte zeigen
+Y --> U : Auswahlliste
+U -> Y : A
+Y -> B : Sheet (PDI), Frames (JSON)
+Y -> C : erst im Staging laden\n(Validierung)
+Y -> C : ersetzen oder <name>-copy,\nIndex zuletzt
+Y --> U : "Downloaded: <name>"
+note over Y, C
+  Staging und Index zuletzt: ein
+  abgebrochener Download hinterlaesst
+  kein halbes Bild.
+end note
+@enduml
 ```
 
 Fehlerpfade: Netzwerk/429/Pairing wie Upload (6.8); 401 beim Dateiabruf -> genau ein Re-Login; ungueltige Daten (kein PDI-Magic, kein `frames`, Lader scheitert) -> Staging geloescht, kein Index-Eintrag, Meldung „Download failed: invalid data“.

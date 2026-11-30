@@ -297,7 +297,7 @@ def cmd_check(a) -> int:
             continue
         for b in find_blocks(text):
             if b.is_mermaid:
-                print(f"{path}:{b.line}: Mermaid ist nicht erlaubt, bitte als PlantUML (Verfassung Prinzip VIII)")
+                print(f"{path}:{b.line}: Mermaid ist nicht erlaubt, bitte als PlantUML (Verfassung Prinzip VI)")
                 problems += 1
             elif b.is_diagram:
                 diagrams.append((path, b))

@@ -1,3 +1,4 @@
+# Hier übernommen aus dem Repo Pocket Concierge (tools/plantuml/c4), Spec 021 von Hans Dither.
 # Lokale Kopie von C4-PlantUML (MIT, siehe LICENSE).
 # Einzige Änderung: die globalen Schalter NEW_C4_STYLE, ROUNDED_STYLE und NO_LAY_ROTATE heißen $NEW_C4_STYLE usw.,
 # weil PlantUML 1.2026 sonst in jedes Diagramm einen Hinweis „declared without '$'“ zeichnet.

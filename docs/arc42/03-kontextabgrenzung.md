@@ -16,9 +16,9 @@ Beispiel Undo-Subsystem) in 5.3.3.
 ### C4 Ebene 1 — System-Kontext
 
 ```plantuml
-@startuml C4-1_SystemKontext
-!include <C4/C4_Context>
-LAYOUT_TOP_DOWN()
+@startuml
+!include C4_Context.puml
+!include stil.puml
 skinparam wrapWidth 170
 skinparam maxMessageSize 170
 
