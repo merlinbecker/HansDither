@@ -399,3 +399,10 @@
 - Entscheidung: `/import` mit Cropper.js `viewMode 0`, festem 5:3-Rahmen und Zoom-Untergrenze per Event `zoom` (halbe Einpassen-Groesse); Knoepfe Einpassen/Fuellen/Zuruecksetzen; Fuellfarbe Weiss/Schwarz wird nach dem Dithern hart gesetzt. Zeichnen und Geometrie im Browser (`dither.js`), Server und `POST /import` unveraendert; Paritaet per CI-Test (node-Ausgabe → PNG → `decodeToRows`/`buildProject`).
 - Begruendung: `viewMode 1` hielt den Rahmen im Bild, Hochformat passte nie ganz hinein. Die Vorschau ist das Upload-Bild; Crop-Koordinaten oder Fuellfarbe an den Server haetten keine Wirkung bzw. erzwaengen einen zweiten Dither-Pfad.
 - Konsequenz: neues R-53 (Glaettung beim Zeichnen browserabhaengig, akzeptiert). Details in [ADR-066](adr/ADR-066-Import-Ausschnitt-groesser-als-Bild-Fuellung.md).
+
+## 9.56 AD-067: arc42 unter docs/arc42, Diagramme nur als PlantUML C4, CI „Docs“ (Spec 021)
+
+- Status: umgesetzt (Spec 021)
+- Entscheidung: arc42 per `git mv` nach `docs/arc42/` (alle Pfade und Links angepasst); alle Grafiken als ```` ```plantuml ````-Bloecke mit C4-PlantUML aus `Tools/plantuml/c4/` und `stil.puml`; 12 Mermaid-Diagramme ersetzt bzw. verdichtet; neue CI „Docs“ rendert lokal mit festgelegter `plantuml.jar` (SHA-256) und prueft Groesse (≤ 800 × 1200 px) und Mermaid-Verbot. Verfassung 1.4.0, Prinzip VI.
+- Begruendung: Regel des Nutzers fuer alle Repos; die Architektur-Seite liest nur `docs/arc42/` und rendert nur PlantUML lokal.
+- Konsequenz: Werkzeug unter `Tools/` statt `tools/` (Ordner existiert, macOS unterscheidet Gross-/Kleinschreibung nicht). Einzel-ADRs in `docs/arc42/adr/` erscheinen nicht auf der Architektur-Seite (keine Unterordner), Kap. 9 fasst sie zusammen. Details in [ADR-067](adr/ADR-067-arc42-unter-docs-und-PlantUML-C4.md).

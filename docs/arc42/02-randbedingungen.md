@@ -18,6 +18,7 @@
 | Projektziel | Lern- und Praxisprojekt mit iterativer Feature-Entwicklung. |
 | Teamgroesse | Primär Einzelentwicklung, daher Fokus auf Lesbarkeit und modulare Trennung. |
 | Dokumentationssprache | Deutsch in Architektur, Englisch teilweise in Devlog/Readme-Inhalten. |
+| Dokumentation und Diagramme | arc42 unter `docs/arc42/`, ein Kapitel je Datei; alle Grafiken als PlantUML/C4-PlantUML im Markdown, kein Mermaid, keine Bilddateien; A4 hochkant; gerendert nur lokal (CI „Docs“, Architektur-Seite). Spec 021, AD-067. |
 | Lizenz | MIT-Lizenz erlaubt breite Nutzung und Weitergabe. |
 
 ## 2.3 Konzeptionelle Randbedingungen
@@ -41,3 +42,4 @@ Quelle: `.specify/memory/constitution.md` (Version 1.0.0).
 | Native Aufloesung | 400x240 Pixel, 16x16-Tiles (25x15-Raster); kein separater Pulp-Arbeitsraum mehr. |
 | Harte Grenzen | Maximal 12 Animationsframes pro Bild; Anzahl der Bilder unbegrenzt. |
 | arc42-Pflege | Betroffene arc42-Kapitel werden im selben Aenderungsschnitt aktualisiert. |
+| Diagramme (Prinzip VI, ab Verfassung 1.4.0) | PlantUML mit lokaler C4-Kopie (`Tools/plantuml/`), wenige Elemente, Fokus auf das Warum; die CI „Docs“ prueft Rendern, Groesse und Mermaid-Verbot. |
